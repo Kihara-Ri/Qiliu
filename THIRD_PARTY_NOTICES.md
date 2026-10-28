@@ -60,3 +60,16 @@ Project: <https://github.com/boa-dev/boa>
 RustCrypto SM3 provides the hash used by Douyin request signing. Licensed under MIT OR Apache-2.0.
 
 Project: <https://github.com/RustCrypto/hashes>
+
+
+## iptv-org channel directory
+
+Qiliu downloads public channel, feed, logo and stream metadata from the
+[iptv-org API](https://github.com/iptv-org/api). The channel database and stream
+repository are distributed under the Unlicense:
+
+- https://github.com/iptv-org/database
+- https://github.com/iptv-org/iptv
+
+Channel logos and video streams belong to their respective rights holders;
+the repository license does not grant rights to those third-party media.

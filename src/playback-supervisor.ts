@@ -1,3 +1,4 @@
+import { iptvHlsConfig } from "./iptv-hls-loader";
 import { normalizeLiveSource } from "./source-library";
 import { invoke } from "@tauri-apps/api/core";
 import Hls, {
@@ -75,6 +76,7 @@ export interface StreamLineOption {
 }
 
 interface LiveStream {
+  iptvSessionId?: number;
   platform: string;
   platformLabel: string;
   sourceUrl: string;
@@ -403,6 +405,8 @@ export class PlaybackSupervisor {
         await withTimeout(this.attachMpegts(url), CONNECT_TIMEOUT_MS);
       } else if (Hls.isSupported()) {
         await withTimeout(this.attachHls(url), CONNECT_TIMEOUT_MS);
+      } else if (this.currentStream?.platform === "iptv") {
+        throw new DOMException("IPTV requires MSE HLS support", "NotSupportedError");
       } else {
         this.video.src = url;
         this.video.load();
@@ -452,6 +456,7 @@ export class PlaybackSupervisor {
         ...(this.currentStream?.platform === "twitch" && this.currentStream.isLive
           ? { ...twitchHlsPlaylistConfig(), ...huyaHlsRetryConfig() } : {}),
         ...(lease ? { ...huyaHlsPlaylistConfig(lease), ...huyaHlsRetryConfig() } : {}),
+        ...(this.currentStream?.iptvSessionId ? iptvHlsConfig(this.currentStream.iptvSessionId) : {}),
       });
       this.hls = hls;
       this.hlsRecoveries = [];
@@ -974,6 +979,11 @@ export class PlaybackSupervisor {
   private scheduleRecovery(reason: string): void {
     if (!this.source || this.userPaused || this.reconnectTimer !== undefined) return;
     this.clearBufferRefill();
+    if (normalizeLiveSource(this.source).ok && this.source.startsWith("iptv:") && this.attempt >= 6) {
+      this.destroyPlayers();
+      this.emit("error", "此频道暂时无法播放", `${compactReason(reason)} · 请换线、刷新目录或重新播放`);
+      return;
+    }
     if (!navigator.onLine) {
       this.handleOffline();
       return;

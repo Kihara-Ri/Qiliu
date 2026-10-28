@@ -291,6 +291,7 @@ impl HuyaClient {
                 .map(|source| source.nominal_bitrate_kbps)
                 .unwrap_or_default();
             return Ok(LiveStream {
+                iptv_session_id: None,
                 platform: "huya".to_string(),
                 platform_label: "虎牙".to_string(),
                 source_url: format!("https://www.huya.com/{room_id}"),
@@ -319,6 +320,7 @@ impl HuyaClient {
 
         if !is_live {
             return Ok(LiveStream {
+                iptv_session_id: None,
                 platform: "huya".to_string(),
                 platform_label: "虎牙".to_string(),
                 source_url: format!("https://www.huya.com/{room_id}"),
@@ -375,6 +377,7 @@ impl HuyaClient {
         let quality_options = available_qualities(data);
 
         Ok(LiveStream {
+            iptv_session_id: None,
             platform: "huya".to_string(),
             platform_label: "虎牙".to_string(),
             source_url: format!("https://www.huya.com/{room_id}"),

@@ -1,0 +1,26 @@
+/* Keep the existing platform styling intact; IPTV adds a fifth panel tab. */
+.panel-tabs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.panel-tab-indicator { width: 20%; }
+.iptv-toolbar, .iptv-pagination { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.iptv-toolbar { margin-bottom: var(--space-md); }
+.iptv-toolbar h2 { margin: 0; font-size: 1rem; }
+.iptv-toolbar button, .iptv-pagination button, .iptv-save {
+  min-height: 36px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--panel-raised); color: var(--ink); cursor: pointer; font: inherit; font-size: 0.75rem;
+}
+.iptv-toolbar button:disabled, .iptv-pagination button:disabled, .iptv-save:disabled { opacity: 0.5; cursor: default; }
+.iptv-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); }
+.iptv-filters label { display: grid; gap: 4px; color: var(--muted); font-size: 0.72rem; min-width: 0; }
+.iptv-search-label { grid-column: 1 / -1; }
+.iptv-filters input, .iptv-filters select { width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--ground); color: var(--ink); font: inherit; }
+.iptv-status, .iptv-note, .iptv-empty { display: block; color: var(--muted); font-size: 0.72rem; line-height: 1.6; overflow-wrap: anywhere; }
+.iptv-status { margin: var(--space-md) 0; }
+.iptv-list { display: grid; gap: var(--space-sm); margin: var(--space-md) 0; }
+.iptv-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.iptv-row .favorite-avatar { position: relative; overflow: hidden; font-size: 0.7rem; }
+.iptv-row .favorite-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: var(--panel-raised); }
+.iptv-save { margin-right: var(--space-sm); }
+.iptv-pagination { padding-bottom: var(--space-md); color: var(--muted); font-size: 0.75rem; }
+@media (pointer: coarse) { .iptv-save, .iptv-pagination button, .iptv-toolbar button { min-height: 44px; } }
+/* Offscreen panel transitions must not let input focus scroll the shared grid. */
+.panel-views { overflow: clip; }

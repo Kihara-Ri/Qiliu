@@ -9,6 +9,8 @@ mod douyu;
 mod douyin;
 mod douyin_sign;
 mod live_source;
+mod iptv;
+mod iptv_transport;
 mod huya_wup;
 mod patch_hub;
 mod stream;
@@ -86,6 +88,7 @@ impl LiveClients {
             SourcePlatform::Douyin => self.douyin.resolve(source, line_index, bitrate).await,
             SourcePlatform::Cctv => self.cctv.resolve(source, line_index, bitrate).await,
             SourcePlatform::Twitch => self.twitch.resolve(source, line_index, bitrate).await,
+            SourcePlatform::Iptv => Err("IPTV 需要使用频道解析入口".into()),
         }
     }
 }
@@ -98,10 +101,15 @@ enum SourcePlatform {
     Douyin,
     Cctv,
     Twitch,
+    Iptv,
 }
 
 fn source_platform(source: &str) -> Result<SourcePlatform, String> {
     let source = source.trim();
+    if source.starts_with("iptv:") {
+        iptv::channel_id(source)?;
+        return Ok(SourcePlatform::Iptv);
+    }
     let normalized = if source.contains("://") {
         source.to_string()
     } else {
@@ -155,17 +163,36 @@ async fn get_live_status(clients: State<'_, LiveClients>, source: String) -> Res
         SourcePlatform::Douyin => clients.douyin.is_live(&source).await,
         SourcePlatform::Cctv => clients.cctv.is_live(&source).await,
         SourcePlatform::Twitch => clients.twitch.is_live(&source).await,
+        SourcePlatform::Iptv => Err("IPTV 频道的直播状态以实际播放为准".into()),
     }
 }
 
 #[tauri::command]
 async fn resolve_live_stream(
+    app: tauri::AppHandle,
+    iptv: State<'_, iptv::IptvClient>,
     clients: State<'_, LiveClients>,
     source: String,
     line_index: usize,
     bitrate: u32,
 ) -> Result<LiveStream, String> {
+    if source_platform(&source)? == SourcePlatform::Iptv {
+        let cache = app.path().app_cache_dir().map_err(|_| "无法取得应用缓存目录")?;
+        return iptv.resolve(&cache, &source, line_index).await;
+    }
     clients.resolve(&source, line_index, bitrate).await
+}
+
+#[tauri::command]
+async fn get_iptv_catalog(app: tauri::AppHandle, iptv: State<'_, iptv::IptvClient>, refresh: bool) -> Result<iptv::CatalogView, String> {
+    let cache = app.path().app_cache_dir().map_err(|_| "无法取得应用缓存目录")?;
+    iptv.catalog(&cache, refresh).await
+}
+
+#[tauri::command]
+async fn read_iptv_resource(iptv: State<'_, iptv::IptvClient>, session_id: u64, url: String,
+    range_start: Option<u64>, range_end: Option<u64>, playlist: bool) -> Result<iptv::MediaResponse, String> {
+    iptv.read(session_id, &url, range_start, range_end, playlist).await
 }
 
 #[tauri::command]
@@ -247,8 +274,11 @@ pub fn run() {
             Ok(())
         })
         .manage(live_clients)
+        .manage(iptv::IptvClient::new())
         .invoke_handler(tauri::generate_handler![
             resolve_live_stream,
+            get_iptv_catalog,
+            read_iptv_resource,
             resolve_huya_hls_stream,
             renew_huya_hls_lease,
             get_live_status,

@@ -262,3 +262,19 @@ describe("Twitch channel sources", () => {
     expect(readSourceLibrary(storage).favorites[0]).toMatchObject({ platform: "twitch", anchor: "Jankos" });
   });
 });
+
+describe("IPTV channel favorites", () => {
+  it("persists a stable channel identity independently of stream URLs", () => {
+    const normalized = normalizeLiveSource("iptv://channel/NHKWorld.jp");
+    expect(normalized).toMatchObject({ ok: true, id: "iptv:NHKWorld.jp", platform: "iptv", roomId: "NHKWorld.jp" });
+    if (!normalized.ok) throw new Error("IPTV source should normalize");
+    const storage = memoryStorage();
+    writeSourceLibrary(storage, addFavoriteSource(emptySourceLibrary(), normalized, 1));
+    expect(readSourceLibrary(storage).favorites[0].source).toBe("iptv://channel/NHKWorld.jp");
+  });
+  it("rejects credentials, query parameters, traversal and unexpected channel paths", () => {
+    for (const value of ["iptv://user@channel/Test.jp", "iptv://channel/Test.jp?x=1", "iptv://channel/../secret", "iptv://channel/Test.jp/a"]) {
+      expect(normalizeLiveSource(value).ok, value).toBe(false);
+    }
+  });
+});

@@ -117,6 +117,7 @@ impl BilibiliClient {
 
         if !is_live && !is_replay {
             return Ok(LiveStream {
+                iptv_session_id: None,
                 platform: "bilibili".to_string(),
                 platform_label: "Bilibili".to_string(),
                 source_url,
@@ -173,6 +174,7 @@ impl BilibiliClient {
         };
 
         Ok(LiveStream {
+            iptv_session_id: None,
             platform: "bilibili".to_string(),
             platform_label: "Bilibili".to_string(),
             source_url,

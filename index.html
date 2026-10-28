@@ -86,6 +86,9 @@
             aria-controls="panel-view-favorites"
             data-panel-section="favorites"
           ><i class="bi bi-bookmark-heart" aria-hidden="true"></i><span>收藏</span></button>
+          <button id="panel-tab-iptv" class="panel-tab" type="button" role="tab" tabindex="-1"
+            aria-selected="false" aria-controls="panel-view-iptv" data-panel-section="iptv"
+          ><i class="bi bi-tv" aria-hidden="true"></i><span>频道</span></button>
           <button
             id="panel-tab-about"
             class="panel-tab"
@@ -287,6 +290,24 @@
               <p>还没有收藏</p>
               <button id="favorites-empty-add" type="button">添加第一个直播间</button>
             </div>
+          </section>
+
+          <section class="panel-view" id="panel-view-iptv" role="tabpanel" aria-labelledby="panel-tab-iptv"
+            data-panel-view="iptv" aria-hidden="true" inert>
+            <div class="iptv-toolbar"><h2>电视频道</h2><button id="iptv-refresh" type="button">刷新目录</button></div>
+            <p class="iptv-note">频道来自 iptv-org。部分线路存在地区限制或可能失效，可在设置中换线。</p>
+            <div class="iptv-filters">
+              <label class="iptv-search-label" for="iptv-search">搜索频道<input id="iptv-search" type="search" placeholder="频道名称或 ID" autocomplete="off"></label>
+              <label for="iptv-country">国家 / 地区<select id="iptv-country"><option value="">全部国家 / 地区</option></select></label>
+              <label for="iptv-language">语言<select id="iptv-language"><option value="">全部语言</option></select></label>
+              <label for="iptv-category">分类<select id="iptv-category"><option value="">全部分类</option></select></label>
+            </div>
+            <output id="iptv-status" class="iptv-status" role="status">打开后加载频道目录</output>
+            <output id="iptv-count" class="iptv-note" aria-live="polite">0 个频道</output>
+            <div id="iptv-list" class="iptv-list" aria-busy="false"></div>
+            <nav class="iptv-pagination" aria-label="频道分页">
+              <button id="iptv-previous" type="button" disabled>上一页</button><output id="iptv-page" aria-live="polite">1 / 1</output><button id="iptv-next" type="button" disabled>下一页</button>
+            </nav>
           </section>
 
           <section

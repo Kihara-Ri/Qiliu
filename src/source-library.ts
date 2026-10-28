@@ -5,7 +5,7 @@ export const LAST_PLAYED_SOURCE_STORAGE_KEY = "simple-live.last-source.v1";
 const SOURCE_LIBRARY_VERSION = 1;
 const MAX_FAVORITES = 50;
 
-export type LivePlatform = "huya" | "bilibili" | "douyu" | "douyin" | "cctv" | "twitch";
+export type LivePlatform = "huya" | "bilibili" | "douyu" | "douyin" | "cctv" | "twitch" | "iptv";
 
 export interface FavoriteSource {
   id: string;
@@ -96,6 +96,11 @@ export function writeLastPlayedSource(
 
 export function normalizeLiveSource(value: string): NormalizeSourceResult {
   const cleaned = value.replace(/[\u200B-\u200D\u2060\uFEFF]/gu, "").trim();
+  if (/^iptv:/i.test(cleaned)) {
+    const match = /^iptv:\/\/channel\/([A-Za-z0-9_-][A-Za-z0-9_.-]{0,127})$/.exec(cleaned);
+    if (!match) return { ok: false, message: "IPTV 频道标识无效，请从频道目录选择" };
+    return { ok: true, source: cleaned, id: `iptv:${match[1]}`, roomId: match[1], platform: "iptv", platformLabel: "IPTV" };
+  }
   if (!cleaned) return { ok: false, message: "请输入虎牙、Bilibili、斗鱼、抖音、央视或 Twitch 链接" };
 
   let failure: NormalizeSourceResult = {
@@ -312,7 +317,7 @@ export function updateActiveFavoriteMetadata(
       avatarUrl: safeMetadata(metadata.avatarUrl),
       platformLabel: safeMetadata(metadata.platformLabel) || favorite.platformLabel,
     };
-    const platform = metadata.platform === "huya" || metadata.platform === "bilibili" || metadata.platform === "douyu" || metadata.platform === "douyin" || metadata.platform === "cctv" || metadata.platform === "twitch"
+    const platform = metadata.platform === "huya" || metadata.platform === "bilibili" || metadata.platform === "douyu" || metadata.platform === "douyin" || metadata.platform === "cctv" || metadata.platform === "twitch" || metadata.platform === "iptv"
       ? metadata.platform
       : favorite.platform;
     next.platform = platform;

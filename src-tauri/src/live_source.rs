@@ -92,6 +92,7 @@ pub fn number(value: &Value) -> Option<u64> {
 
 pub fn room(platform: &str, label: &str, id: String, source: String) -> LiveStream {
     LiveStream {
+        iptv_session_id: None,
         platform: platform.into(),
         platform_label: label.into(),
         room_id: id,

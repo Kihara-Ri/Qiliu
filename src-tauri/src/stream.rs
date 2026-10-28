@@ -17,6 +17,8 @@ pub struct StreamLineOption {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LiveStream {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub iptv_session_id: Option<u64>,
     pub platform: String,
     pub platform_label: String,
     pub source_url: String,

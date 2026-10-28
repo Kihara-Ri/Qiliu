@@ -383,3 +383,15 @@ it("returns to normal resolution when a Huya broadcast becomes replay during pre
   expect(mpegts.createPlayer).not.toHaveBeenCalled();
   expect(vi.mocked(invoke).mock.calls.filter(([name]: [string, ...unknown[]]) => name !== "playback_log")).toHaveLength(3);
 });
+
+it("stops retrying unavailable IPTV channels after six recovery attempts", async () => {
+  supervisor.destroy();
+  const states: string[] = [];
+  supervisor = new PlaybackSupervisor(video, state => states.push(state.phase), stats => samples.push(stats));
+  vi.mocked(invoke).mockRejectedValue("IPTV HTTP 403");
+  supervisor.start("iptv://channel/News.jp");
+  await vi.advanceTimersByTimeAsync(180_000);
+  const resolves = vi.mocked(invoke).mock.calls.filter(([command]) => command === "resolve_live_stream");
+  expect(resolves).toHaveLength(7);
+  expect(states[states.length - 1]).toBe("error");
+});

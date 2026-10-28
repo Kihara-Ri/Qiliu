@@ -2,6 +2,8 @@ import { LiveMediaSession } from "./live-media-session";
 import { setupFloatingControls } from "./floating-controls";
 import { StreamSelect } from "./stream-select";
 import "./styles.css";
+import "./iptv.css";
+import { IptvDirectory } from "./iptv-directory";
 import { disposeAppUpdates, initAppUpdates } from "./app-updates";
 import { FavoriteLiveStatus } from "./favorite-live-status";
 import { invoke } from "@tauri-apps/api/core";
@@ -111,7 +113,7 @@ const windowsPlatform = /Windows/u.test(navigator.userAgent);
 document.documentElement.dataset.input = coarsePointer.matches ? "touch" : "pointer";
 document.documentElement.dataset.platform = windowsPlatform ? "windows" : "default";
 
-type PanelSection = "settings" | "favorites" | "info" | "about";
+type PanelSection = "settings" | "favorites" | "info" | "about" | "iptv";
 
 interface BilibiliAuthStatus {
   status: "guest" | "authenticated" | "expired" | "unavailable";
@@ -177,6 +179,24 @@ const supervisor = new PlaybackSupervisor(video, renderPlaybackState, renderPlay
   video.addEventListener("volumechange", renderVolumeControl);
   video.addEventListener("click", handleVideoClick);
   renderVolumeControl();
+});
+const iptvDirectory = new IptvDirectory(element("panel-view-iptv"), {
+  isSaved: id => library.favorites.some(f => f.id === `iptv:${id}`),
+  play: channel => {
+    const source = normalizeLiveSource(`iptv://channel/${channel.id}`);
+    if (!source.ok) return;
+    sourceInput.value = source.source;
+    playSource(source);
+  },
+  save: channel => {
+    const source = normalizeLiveSource(`iptv://channel/${channel.id}`);
+    if (!source.ok) return;
+    library = addFavoriteSource(library, source);
+    library = { ...library, favorites: library.favorites.map(f => f.id === source.id
+      ? { ...f, anchor: channel.name, title: channel.name, avatarUrl: channel.logo } : f) };
+    persistLibrary();
+    renderFavorites();
+  },
 });
 setPanelSection("info");
 writeSourceLibrary(window.localStorage, library);
@@ -558,6 +578,7 @@ function updateSelectOptions(
 }
 
 function renderFavorites(): void {
+  iptvDirectory.refreshFavorites();
   favoritesCount.value = String(library.favorites.length);
   favoritesCount.textContent = `${library.favorites.length} 个直播间`;
   favoritesEmpty.hidden = library.favorites.length > 0;
@@ -1027,6 +1048,7 @@ function setPanelSection(section: PanelSection, focusTab = false): void {
   const nextIndex = panelTabs.findIndex((tab) => panelSectionOf(tab) === section);
   const previousIndex = panelTabs.findIndex((tab) => panelSectionOf(tab) === activePanelSection);
   activePanelSection = section;
+  if (section === "iptv") iptvDirectory.show();
   if (section === "favorites") void favoriteLiveStatus.refresh(library.favorites);
   panelTabList.style.setProperty("--active-tab-index", String(Math.max(0, nextIndex)));
   panelTabList.dataset.direction = nextIndex >= previousIndex ? "forward" : "backward";
@@ -1049,7 +1071,7 @@ function setPanelSection(section: PanelSection, focusTab = false): void {
 
 function panelSectionOf(tab: HTMLElement): PanelSection {
   const section = tab.dataset.panelSection;
-  if (section === "favorites" || section === "info" || section === "about") return section;
+  if (section === "favorites" || section === "info" || section === "about" || section === "iptv") return section;
   return "settings";
 }
 
