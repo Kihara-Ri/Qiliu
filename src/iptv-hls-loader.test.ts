@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HlsConfig, LoaderCallbacks, LoaderContext, LoaderConfiguration } from "hls.js";
 import { iptvHlsConfig } from "./iptv-hls-loader";
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {
+  onmessage: (message: unknown) => void = () => {};
+} }));
 
 function setup(responseType: "text" | "arraybuffer" = "text") {
   const LoaderClass = iptvHlsConfig(7).loader!;
@@ -81,4 +83,54 @@ describe("IPTV HLS loader", () => {
     expect(callbacks.onError.mock.calls[0][0]).toMatchObject({ code: 403 });
     loader.destroy();
   });
+  it("delivers media chunks before a slow segment has finished downloading", async () => {
+    let finish!: (response: unknown) => void;
+    invoke.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const { loader, callbacks, context } = setup("arraybuffer");
+    const progress = vi.fn();
+    context.type = "media-fragment" as LoaderContext["type"];
+    loader.load(context, { timeout: 1000, highWaterMark: 131072 } as LoaderConfiguration, { ...callbacks, onProgress: progress });
+    const channel = invoke.mock.calls[0][1].onChunk;
+    expect(channel).toBeDefined();
+    channel.onmessage({ data: "AAEC/w==", loaded: 4, total: 8 });
+    expect(progress).toHaveBeenCalledOnce();
+    expect(callbacks.onSuccess).not.toHaveBeenCalled();
+    channel.onmessage({ data: "AAEC/w==", loaded: 8, total: 8 });
+    finish({ url: context.url, data: "", streamed: true });
+    await Promise.resolve();
+    expect(callbacks.onSuccess).not.toHaveBeenCalled();
+    channel.onmessage({ data: "", loaded: 8, total: 8, done: true });
+    await vi.waitFor(() => expect(callbacks.onSuccess).toHaveBeenCalled());
+    expect(loader.stats.loaded).toBe(8);
+    expect((callbacks.onSuccess.mock.calls[0][0].data as ArrayBuffer).byteLength).toBe(0);
+    loader.destroy();
+  });
+
+  it("ignores streamed chunks after aborting a segment", () => {
+    invoke.mockImplementation(() => new Promise(() => {}));
+    const { loader, callbacks, context } = setup("arraybuffer");
+    const progress = vi.fn();
+    context.type = "media-fragment" as LoaderContext["type"];
+    loader.load(context, { timeout: 1000, highWaterMark: 131072 } as LoaderConfiguration, { ...callbacks, onProgress: progress });
+    const channel = invoke.mock.calls[0][1].onChunk;
+    expect(channel).toBeDefined();
+    loader.abort();
+    channel.onmessage({ data: "AAEC/w==", loaded: 4, total: 8 });
+    expect(progress).not.toHaveBeenCalled();
+  });
+
+  it("delivers an AES-128 fragment as one complete ciphertext buffer", async () => {
+    invoke.mockResolvedValue({ url: "https://example.com/encrypted.ts", data: "AAEC/w==" });
+    const { loader, callbacks, context } = setup("arraybuffer");
+    context.type = "media-fragment" as LoaderContext["type"];
+    Object.assign(context, { frag: { decryptdata: { method: "AES-128" } } });
+    const progress = vi.fn();
+    loader.load(context, { timeout: 1000, highWaterMark: 131072 } as LoaderConfiguration, { ...callbacks, onProgress: progress });
+    await vi.waitFor(() => expect(callbacks.onSuccess).toHaveBeenCalled());
+    expect(invoke.mock.calls[0][1].streaming).toBe(false);
+    expect(progress).toHaveBeenCalledOnce();
+    expect(new Uint8Array(progress.mock.calls[0][2])).toEqual(new Uint8Array([0,1,2,255]));
+    loader.destroy();
+  });
+
 });

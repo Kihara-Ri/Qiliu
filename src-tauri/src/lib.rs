@@ -191,8 +191,10 @@ async fn get_iptv_catalog(app: tauri::AppHandle, iptv: State<'_, iptv::IptvClien
 
 #[tauri::command]
 async fn read_iptv_resource(iptv: State<'_, iptv::IptvClient>, session_id: u64, url: String,
-    range_start: Option<u64>, range_end: Option<u64>, playlist: bool) -> Result<iptv::MediaResponse, String> {
-    iptv.read(session_id, &url, range_start, range_end, playlist).await
+    range_start: Option<u64>, range_end: Option<u64>, playlist: bool,
+    on_chunk: tauri::ipc::Channel<iptv::MediaChunk>, streaming: bool) -> Result<iptv::MediaResponse, String> {
+    iptv.read_progress(session_id, &url, range_start, range_end, playlist,
+        if streaming && !playlist { Some(on_chunk) } else { None }).await
 }
 
 #[tauri::command]

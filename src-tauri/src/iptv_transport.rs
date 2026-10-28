@@ -1,8 +1,10 @@
 //! Public-network-only transport for untrusted IPTV playlists and media.
 use reqwest::{header, Client};
 use std::{
+    collections::HashMap,
     net::{IpAddr, SocketAddr, ToSocketAddrs},
-    time::Duration,
+    sync::{Mutex, OnceLock},
+    time::{Duration, Instant},
 };
 use url::Url;
 
@@ -73,42 +75,79 @@ pub struct Resource {
     pub bytes: Vec<u8>,
 }
 
-/// Every redirect is revalidated and DNS is pinned to the validated IP set.
-/// System proxies are disabled so a proxy cannot bypass that address check.
+type ClientPool = HashMap<String, (Instant, Client)>;
+static CLIENT_POOL: OnceLock<Mutex<ClientPool>> = OnceLock::new();
+
+async fn pinned_client(url: &Url) -> Result<Client, String> {
+    let key = url.origin().ascii_serialization();
+    let pool = CLIENT_POOL.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((_, client)) = pool
+        .lock()
+        .map_err(|_| "IPTV 连接池不可用")?
+        .get(&key)
+        .filter(|(created, _)| created.elapsed() < Duration::from_secs(60))
+    {
+        return Ok(client.clone());
+    }
+    let host = url
+        .host_str()
+        .ok_or("IPTV 地址缺少域名")?
+        .trim_matches(['[', ']'])
+        .to_owned();
+    let port = url.port_or_known_default().ok_or("IPTV 端口无效")?;
+    let lookup_host = host.clone();
+    let addresses: Vec<SocketAddr> = tauri::async_runtime::spawn_blocking(move || {
+        (lookup_host.as_str(), port)
+            .to_socket_addrs()
+            .map(|ips| ips.collect::<Vec<_>>())
+    })
+    .await
+    .map_err(|_| "IPTV 域名查询失败")?
+    .map_err(|_| "IPTV 域名无法解析")?;
+    if addresses.is_empty() || addresses.iter().any(|addr| !public_ip(addr.ip())) {
+        return Err("IPTV 域名指向内网或保留地址，已拒绝连接".into());
+    }
+    let http = Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .resolve_to_addrs(&host, &addresses)
+        .connect_timeout(Duration::from_secs(8))
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|_| "无法初始化 IPTV 连接")?;
+
+    let mut clients = pool.lock().map_err(|_| "IPTV 连接池不可用")?;
+    clients.retain(|_, (created, _)| created.elapsed() < Duration::from_secs(60));
+    if clients.len() >= 64 {
+        clients.clear();
+    }
+    clients.insert(key, (Instant::now(), http.clone()));
+    Ok(http)
+}
+
+pub type ChunkSink<'a> = dyn Fn(&[u8], usize, Option<u64>) -> Result<(), String> + Send + Sync + 'a;
+
+/// Every redirect uses a public-DNS-validated client whose connections are pinned.
+/// Reusing that client avoids a new DNS/TLS handshake for every media fragment.
 pub async fn fetch(
     raw: &str,
     referer: Option<&str>,
     agent: Option<&str>,
     range: Option<&str>,
 ) -> Result<Resource, String> {
+    fetch_with_progress(raw, referer, agent, range, None).await
+}
+
+pub async fn fetch_with_progress(
+    raw: &str,
+    referer: Option<&str>,
+    agent: Option<&str>,
+    range: Option<&str>,
+    on_chunk: Option<&ChunkSink<'_>>,
+) -> Result<Resource, String> {
     let mut url = public_url(raw)?;
     for _ in 0..6 {
-        let host = url
-            .host_str()
-            .ok_or("IPTV 地址缺少域名")?
-            .trim_matches(['[', ']'])
-            .to_owned();
-        let port = url.port_or_known_default().ok_or("IPTV 端口无效")?;
-        let lookup_host = host.clone();
-        let addresses: Vec<SocketAddr> = tauri::async_runtime::spawn_blocking(move || {
-            (lookup_host.as_str(), port)
-                .to_socket_addrs()
-                .map(|ips| ips.collect::<Vec<_>>())
-        })
-        .await
-        .map_err(|_| "IPTV 域名查询失败")?
-        .map_err(|_| "IPTV 域名无法解析")?;
-        if addresses.is_empty() || addresses.iter().any(|addr| !public_ip(addr.ip())) {
-            return Err("IPTV 域名指向内网或保留地址，已拒绝连接".into());
-        }
-        let http = Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .resolve_to_addrs(&host, &addresses)
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(20))
-            .build()
-            .map_err(|_| "无法初始化 IPTV 连接")?;
+        let http = pinned_client(&url).await?;
         let mut request = http.get(url.clone()).header(
             header::USER_AGENT,
             agent.unwrap_or(crate::live_source::USER_AGENT),
@@ -119,7 +158,12 @@ pub async fn fetch(
         if let Some(range) = range {
             request = request.header(header::RANGE, range);
         }
-        let mut response = request.send().await.map_err(|_| "IPTV 连接失败或超时")?;
+        let timeout = if on_chunk.is_some() { 60 } else { 20 };
+        let mut response = request
+            .timeout(Duration::from_secs(timeout))
+            .send()
+            .await
+            .map_err(|_| "IPTV 连接失败或超时")?;
         if response.status().is_redirection() {
             let next = response
                 .headers()
@@ -144,12 +188,26 @@ pub async fn fetch(
         {
             return Err("IPTV 响应超过大小限制".into());
         }
+        let total = response.content_length();
         let mut bytes = Vec::new();
+        let mut emitted = 0;
         while let Some(chunk) = response.chunk().await.map_err(|_| "IPTV 数据读取失败")? {
             if bytes.len() + chunk.len() > MAX_RESOURCE {
                 return Err("IPTV 响应超过大小限制".into());
             }
             bytes.extend_from_slice(&chunk);
+            if let Some(send) = on_chunk {
+                while bytes.len() - emitted >= 128 * 1024 {
+                    let next = emitted + 128 * 1024;
+                    send(&bytes[emitted..next], next, total)?;
+                    emitted = next;
+                }
+            }
+        }
+        if let Some(send) = on_chunk {
+            if emitted < bytes.len() {
+                send(&bytes[emitted..], bytes.len(), total)?;
+            }
         }
         return Ok(Resource { url, bytes });
     }

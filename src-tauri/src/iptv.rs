@@ -424,6 +424,7 @@ impl IptvClient {
         Ok(stream)
     }
 
+    #[cfg(test)]
     pub async fn read(
         &self,
         session_id: u64,
@@ -431,6 +432,19 @@ impl IptvClient {
         start: Option<u64>,
         end: Option<u64>,
         playlist: bool,
+    ) -> Result<MediaResponse, String> {
+        self.read_progress(session_id, url, start, end, playlist, None)
+            .await
+    }
+
+    pub async fn read_progress(
+        &self,
+        session_id: u64,
+        url: &str,
+        start: Option<u64>,
+        end: Option<u64>,
+        playlist: bool,
+        on_chunk: Option<tauri::ipc::Channel<MediaChunk>>,
     ) -> Result<MediaResponse, String> {
         let url = transport::public_url(url)?.to_string();
         let line = {
@@ -442,11 +456,28 @@ impl IptvClient {
             session.line.clone()
         };
         let range = transport::range_header(start, end)?;
-        let resource = transport::fetch(
+        let streamed = on_chunk.is_some() && !playlist;
+        let emit_chunk = |bytes: &[u8], loaded: usize, total: Option<u64>| -> Result<(), String> {
+            if let Some(channel) = &on_chunk {
+                channel
+                    .send(MediaChunk {
+                        data: STANDARD.encode(bytes),
+                        loaded,
+                        total,
+                        done: false,
+                    })
+                    .map_err(|_| "IPTV 播放已取消".to_string())?;
+            }
+            Ok(())
+        };
+        let sink: Option<&transport::ChunkSink<'_>> =
+            if streamed { Some(&emit_chunk) } else { None };
+        let resource = transport::fetch_with_progress(
             &url,
             line.referer.as_deref(),
             line.user_agent.as_deref(),
             range.as_deref(),
+            sink,
         )
         .await?;
         if playlist {
@@ -463,9 +494,26 @@ impl IptvClient {
             session.allowed.extend(children);
             session.allowed.insert(resource.url.to_string());
         }
+        if streamed {
+            if let Some(channel) = &on_chunk {
+                channel
+                    .send(MediaChunk {
+                        data: String::new(),
+                        loaded: resource.bytes.len(),
+                        total: Some(resource.bytes.len() as u64),
+                        done: true,
+                    })
+                    .map_err(|_| "IPTV 播放已取消".to_string())?;
+            }
+        }
         Ok(MediaResponse {
             url: resource.url.to_string(),
-            data: STANDARD.encode(resource.bytes),
+            data: if streamed {
+                String::new()
+            } else {
+                STANDARD.encode(resource.bytes)
+            },
+            streamed,
         })
     }
 }
@@ -474,6 +522,15 @@ impl IptvClient {
 pub struct MediaResponse {
     url: String,
     data: String,
+    streamed: bool,
+}
+
+#[derive(Clone, Serialize)]
+pub struct MediaChunk {
+    data: String,
+    loaded: usize,
+    total: Option<u64>,
+    done: bool,
 }
 
 async fn download_catalog() -> Result<Vec<Channel>, String> {
@@ -664,5 +721,154 @@ mod tests {
         let size = STANDARD.decode(bytes.data).unwrap().len();
         assert!(size > 1024);
         println!("NHK World-Japan master, variant and binary segment OK ({size} bytes)");
+    }
+    #[tokio::test]
+    #[ignore = "Batch IPTV transport diagnosis; opt-in public network traffic"]
+    async fn iptv_diagnose_channel_matrix() {
+        use std::sync::Arc;
+        let directory = std::env::temp_dir().join("qiliu-iptv-network-smoke");
+        let client = Arc::new(IptvClient::new());
+        client.catalog(&directory, false).await.unwrap();
+        let mut ids = {
+            let cache = client.catalog.lock().await;
+            let channels = &cache.as_ref().unwrap().channels;
+            let mut ids = channels
+                .iter()
+                .take(12)
+                .map(|c| c.id.clone())
+                .collect::<Vec<_>>();
+            ids.extend(
+                channels
+                    .iter()
+                    .filter(|c| {
+                        [
+                            "30AGeorgiaHollywoodReview.us",
+                            "France24English.fr",
+                            "DWEnglish.de",
+                            "AlJazeeraEnglish.qa",
+                            "CGTN.cn",
+                            "CCTV1.cn",
+                            "NHKWorldJapan.jp",
+                            "NHKGeneralTV.jp",
+                            "NHKWorldPremium.jp",
+                        ]
+                        .contains(&c.id.as_str())
+                    })
+                    .map(|c| c.id.clone()),
+            );
+            ids
+        };
+        ids.sort();
+        ids.dedup();
+        let mut results = Vec::new();
+        for batch in ids.chunks(4) {
+            let jobs: Vec<_> = batch.iter().map(|id| {
+                let id = id.clone(); let client = client.clone(); let directory = directory.clone();
+                tauri::async_runtime::spawn(async move {
+                    let result = async {
+                        let stream = client.resolve(&directory, &format!("iptv://channel/{id}"), 0).await?;
+                        let session = stream.iptv_session_id.unwrap();
+                        let mut url = stream.url.unwrap();
+                        let mut manifests = 0;
+                        for _ in 0..4 {
+                            let response = client.read(session, &url, None, None, true).await?;
+                            let text = String::from_utf8(STANDARD.decode(response.data).unwrap()).unwrap();
+                            manifests += 1;
+                            let resource = text.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with('#'))
+                                .ok_or("清单中没有媒体或子清单")?;
+                            url = url::Url::parse(&response.url).unwrap().join(resource).unwrap().to_string();
+                            if text.contains("#EXTINF:") {
+                                let response = client.read(session, &url, None, None, false).await?;
+                                let bytes = STANDARD.decode(response.data).unwrap();
+                                return Ok::<_,String>(json!({"segmentBytes":bytes.len(), "manifestCount":manifests}));
+                            }
+                        }
+                        Err("播放清单嵌套过深".into())
+                    }.await;
+                    let row = match result { Ok(details) => json!({"id":id,"ok":true,"details":details}), Err(error) => json!({"id":id,"ok":false,"error":error}) };
+                    println!("{}", serde_json::to_string(&row).unwrap());
+                    row
+                })
+            }).collect();
+            for job in jobs {
+                results.push(job.await.unwrap());
+            }
+        }
+        let report = std::env::temp_dir().join("qiliu-iptv-matrix.json");
+        std::fs::write(&report, serde_json::to_vec_pretty(&results).unwrap()).unwrap();
+        println!("Matrix report: {}", report.display());
+    }
+    #[tokio::test]
+    #[ignore = "Live streaming probe; requires public internet"]
+    async fn iptv_streamed_network_probe() {
+        use std::sync::Arc;
+        let directory = std::env::temp_dir().join("qiliu-iptv-network-smoke");
+        let client = IptvClient::new();
+        let id = std::env::var("QILIU_IPTV_PROBE_CHANNEL")
+            .unwrap_or("30AGeorgiaHollywoodReview.us".into());
+        let stream = client
+            .resolve(&directory, &format!("iptv://channel/{id}"), 0)
+            .await
+            .unwrap();
+        let session = stream.iptv_session_id.unwrap();
+        let mut url = stream.url.unwrap();
+        let mut segment = None;
+        for _ in 0..4 {
+            let response = client.read(session, &url, None, None, true).await.unwrap();
+            let text = String::from_utf8(STANDARD.decode(response.data).unwrap()).unwrap();
+            let resources: Vec<_> = text
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty() && !l.starts_with('#'))
+                .collect();
+            let index = if text.contains("#EXTINF:") {
+                resources.len().saturating_sub(3)
+            } else {
+                0
+            };
+            url = url::Url::parse(&response.url)
+                .unwrap()
+                .join(resources[index])
+                .unwrap()
+                .to_string();
+            if text.contains("#EXTINF:") {
+                segment = Some(url);
+                break;
+            }
+        }
+        let started = std::time::Instant::now();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let received = events.clone();
+        let channel = tauri::ipc::Channel::<MediaChunk>::new(move |body| {
+            if let tauri::ipc::InvokeResponseBody::Json(body) = body {
+                let value: Value = serde_json::from_str(&body).unwrap();
+                received.lock().unwrap().push((started.elapsed(), value));
+            }
+            Ok(())
+        });
+        let response = client
+            .read_progress(session, &segment.unwrap(), None, None, false, Some(channel))
+            .await
+            .unwrap();
+        let events = events.lock().unwrap();
+        assert!(response.streamed);
+        assert!(response.data.is_empty());
+        assert!(events.len() > 1);
+        let total: usize = events
+            .iter()
+            .filter(|(_, v)| v["done"] == false)
+            .map(|(_, v)| STANDARD.decode(v["data"].as_str().unwrap()).unwrap().len())
+            .sum();
+        assert_eq!(
+            events.last().unwrap().1["loaded"].as_u64().unwrap() as usize,
+            total
+        );
+        assert_eq!(events.last().unwrap().1["done"], true);
+        println!(
+            "{id}: {} chunks, {total} bytes, first chunk {:.2}s, complete {:.2}s",
+            events.len() - 1,
+            events[0].0.as_secs_f64(),
+            started.elapsed().as_secs_f64()
+        );
     }
 }

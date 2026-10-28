@@ -1,10 +1,11 @@
-import { iptvHlsConfig } from "./iptv-hls-loader";
+import { createIptvHls } from "./iptv-hls-loader";
 import { normalizeLiveSource } from "./source-library";
 import { invoke } from "@tauri-apps/api/core";
 import Hls, {
   ErrorDetails,
   ErrorTypes,
   type ErrorData,
+  type HlsConfig,
   type FragLoadedData,
 } from "hls.js";
 import mpegts from "mpegts.js";
@@ -441,7 +442,7 @@ export class PlaybackSupervisor {
           )
         : undefined;
       this.huyaHlsLease = lease;
-      const hls = new Hls({
+      const config: Partial<HlsConfig> = {
         enableWorker: true,
         lowLatencyMode: false,
         liveDurationInfinity: Boolean(this.currentStream?.isLive),
@@ -456,26 +457,70 @@ export class PlaybackSupervisor {
         ...(this.currentStream?.platform === "twitch" && this.currentStream.isLive
           ? { ...twitchHlsPlaylistConfig(), ...huyaHlsRetryConfig() } : {}),
         ...(lease ? { ...huyaHlsPlaylistConfig(lease), ...huyaHlsRetryConfig() } : {}),
-        ...(this.currentStream?.iptvSessionId ? iptvHlsConfig(this.currentStream.iptvSessionId) : {}),
-      });
+      };
+      const hls = this.currentStream?.iptvSessionId
+        ? createIptvHls(config, this.currentStream.iptvSessionId) : new Hls(config);
       this.hls = hls;
       this.hlsRecoveries = [];
       let settled = false;
+      let lastStartupError = "";
+      let startupTimer: number | undefined;
+      const iptvStartup = this.currentStream?.platform === "iptv";
+      const cleanupStartup = (): void => {
+        window.clearTimeout(startupTimer);
+        this.video.removeEventListener("loadeddata", initialMediaReady);
+        this.video.removeEventListener("canplay", initialMediaReady);
+      };
+      const initialMediaReady = (): void => {
+        if (settled || this.hls !== hls) return;
+        settled = true;
+        cleanupStartup();
+        resolve();
+      };
+      if (iptvStartup) {
+        this.video.addEventListener("loadeddata", initialMediaReady, { once: true });
+        this.video.addEventListener("canplay", initialMediaReady, { once: true });
+        startupTimer = window.setTimeout(() => {
+          if (settled || this.hls !== hls) return;
+          settled = true;
+          cleanupStartup();
+          reject(new Error(lastStartupError || "IPTV 未能取得可解码的媒体分片，请换线或选择其他频道"));
+        }, CONNECT_TIMEOUT_MS - 100);
+      }
+      hls.on(Hls.Events.DESTROYING, cleanupStartup);
 
       const rejectInitialLoad = (data: ErrorData): void => {
-        if (settled || !data.fatal || this.hls !== hls) return;
+        if (settled || this.hls !== hls) return;
+        lastStartupError = iptvStartup ? data.error?.message || hlsErrorMessage(data) : hlsErrorMessage(data);
+        if (!data.fatal) return;
         settled = true;
-        reject(new Error(hlsErrorMessage(data)));
+        cleanupStartup();
+        reject(new Error(lastStartupError));
       };
 
       hls.on(Hls.Events.MEDIA_ATTACHED, () => {
         if (this.hls === hls) hls.loadSource(url);
       });
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (settled || this.hls !== hls) return;
-        settled = true;
-        resolve();
+        if (iptvStartup || settled || this.hls !== hls) return;
+        initialMediaReady();
       });
+      if (iptvStartup) {
+        hls.on(Hls.Events.BUFFER_APPENDED, () => {
+          if (settled || this.hls !== hls) return;
+          // A progressive live fragment can begin far beyond media time zero.
+          // HLS normally seeks after a whole fragment is buffered, which is too
+          // late on slow sources. Start in the usable appended range instead.
+          const position = bufferedResumePosition(this.video, 0.5);
+          if (position === null) return;
+          if (position > this.video.currentTime) this.video.currentTime = position;
+          initialMediaReady();
+        });
+        hls.on(Hls.Events.FRAG_BUFFERED, () => {
+          if (settled || this.hls !== hls) return;
+          initialMediaReady();
+        });
+      }
       hls.on(Hls.Events.FRAG_LOADED, (_event, data) => this.handleHlsFragment(hls, data));
       hls.on(Hls.Events.FRAG_CHANGED, (_event, data) => {
         diag(`frag-changed sn=${data.frag.sn} cc=${data.frag.cc} start=${data.frag.start.toFixed(2)} dur=${data.frag.duration.toFixed(2)}`);
