@@ -1,0 +1,1392 @@
+[
+  {
+    "elapsedMs": 55,
+    "error": "IPTV 域名无法解析",
+    "id": "100AutoMotoTV.bg",
+    "ok": false,
+    "name": "100% Auto Moto TV",
+    "country": "BG",
+    "categories": [
+      "auto"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 437100
+    },
+    "elapsedMs": 1655,
+    "id": "00sReplay.us",
+    "ok": true,
+    "name": "00s Replay",
+    "country": "US",
+    "categories": [
+      "movies"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 2333,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "1001Noites.br",
+    "ok": false,
+    "name": "1001 Noites",
+    "country": "BR",
+    "categories": [
+      "shop"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 2257128
+    },
+    "elapsedMs": 11946,
+    "id": "100NEWS.ua",
+    "ok": true,
+    "name": "100% NEWS",
+    "country": "UA",
+    "categories": [
+      "news",
+      "business"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 140,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "101tvAntequera.es",
+    "ok": false,
+    "name": "101tv Antequera",
+    "country": "ES",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 153,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "101tvMalaga.es",
+    "ok": false,
+    "name": "101tv Malaga",
+    "country": "ES",
+    "categories": [
+      "news"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 173,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "101tvSevilla.es",
+    "ok": false,
+    "name": "101tv Sevilla",
+    "country": "ES",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 580,
+    "error": "IPTV 连接失败或超时",
+    "id": "101tvCadiz.es",
+    "ok": false,
+    "name": "101tv Cadiz",
+    "country": "ES",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1437824
+    },
+    "elapsedMs": 1950,
+    "id": "10TV.in",
+    "ok": true,
+    "name": "10 TV",
+    "country": "IN",
+    "categories": [
+      "news"
+    ],
+    "lineCount": 3
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 431840
+    },
+    "elapsedMs": 2040,
+    "id": "10Bold.au",
+    "ok": true,
+    "name": "10 Bold",
+    "country": "AU",
+    "categories": [
+      "lifestyle",
+      "relax"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 334828
+    },
+    "elapsedMs": 2391,
+    "id": "12TVParma.it",
+    "ok": true,
+    "name": "12 TV Parma",
+    "country": "IT",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2763036
+    },
+    "elapsedMs": 8610,
+    "id": "111TV.it",
+    "ok": true,
+    "name": "111 TV",
+    "country": "IT",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1637292
+    },
+    "elapsedMs": 4752,
+    "id": "12tv.es",
+    "ok": true,
+    "name": "12tv",
+    "country": "ES",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 2
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2838800
+    },
+    "elapsedMs": 5231,
+    "id": "13C.cl",
+    "ok": true,
+    "name": "13C",
+    "country": "CL",
+    "categories": [
+      "culture"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2286268
+    },
+    "elapsedMs": 5712,
+    "id": "13Festival.cl",
+    "ok": true,
+    "name": "13 Festival",
+    "country": "CL",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 5916,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "13Realities.cl",
+    "ok": false,
+    "name": "13 Realities",
+    "country": "CL",
+    "categories": [
+      "entertainment"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 61,
+    "error": "IPTV 域名无法解析",
+    "id": "15PlusMusic.ru",
+    "ok": false,
+    "name": "15+ Music",
+    "country": "RU",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 291400
+    },
+    "elapsedMs": 1112,
+    "id": "13SiamThai.th",
+    "ok": true,
+    "name": "13 Siam Thai",
+    "country": "TH",
+    "categories": [
+      "news"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1413760
+    },
+    "elapsedMs": 3581,
+    "id": "151BPB.cl",
+    "ok": true,
+    "name": "15.1 BPB",
+    "country": "CL",
+    "categories": [
+      "religious"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2633316
+    },
+    "elapsedMs": 7118,
+    "id": "13T.cl",
+    "ok": true,
+    "name": "13T",
+    "country": "CL",
+    "categories": [
+      "series"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 48,
+    "error": "IPTV 域名无法解析",
+    "id": "15TV.mx",
+    "ok": false,
+    "name": "15TV",
+    "country": "MX",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 2
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 433728
+    },
+    "elapsedMs": 2515,
+    "id": "16AnnieIncinta.de",
+    "ok": true,
+    "name": "16 Anni e Incinta",
+    "country": "DE",
+    "categories": [
+      "entertainment"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 227480
+    },
+    "elapsedMs": 2537,
+    "id": "1AlmereTV.nl",
+    "ok": true,
+    "name": "1AlmereTV",
+    "country": "NL",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 383332
+    },
+    "elapsedMs": 3736,
+    "id": "16tvBudapest.hu",
+    "ok": true,
+    "name": "16tv Budapest",
+    "country": "HU",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 1638044
+    },
+    "elapsedMs": 2575,
+    "id": "1Plus1Marafon.ua",
+    "ok": true,
+    "name": "1+1 Marafon",
+    "country": "UA",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 1278400
+    },
+    "elapsedMs": 3096,
+    "id": "1Plus1International.ua",
+    "ok": true,
+    "name": "1+1 International",
+    "country": "UA",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2872640
+    },
+    "elapsedMs": 3926,
+    "id": "1HDMusicTelevision.ru",
+    "ok": true,
+    "name": "1HD Music Television",
+    "country": "RU",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 2
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 151152
+    },
+    "elapsedMs": 4798,
+    "id": "1KZNTV.za",
+    "ok": true,
+    "name": "1KZN TV",
+    "country": "ZA",
+    "categories": [
+      "entertainment",
+      "family",
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 230,
+    "error": "IPTV 域名无法解析",
+    "id": "20.it",
+    "ok": false,
+    "name": "20",
+    "country": "IT",
+    "categories": [
+      "entertainment"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1257344
+    },
+    "elapsedMs": 3359,
+    "id": "1TV.ge",
+    "ok": true,
+    "name": "1TV",
+    "country": "GE",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2358272
+    },
+    "elapsedMs": 3698,
+    "id": "1Plus1Ukraina.ua",
+    "ok": true,
+    "name": "1+1 Ukraina",
+    "country": "UA",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 6086312
+    },
+    "elapsedMs": 4451,
+    "id": "1TwenteTV.nl",
+    "ok": true,
+    "name": "1Twente TV",
+    "country": "NL",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2439488
+    },
+    "elapsedMs": 1396,
+    "id": "2Plus2.ua",
+    "ok": true,
+    "name": "2+2",
+    "country": "UA",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1227264
+    },
+    "elapsedMs": 1748,
+    "id": "2TV.ge",
+    "ok": true,
+    "name": "2 TV",
+    "country": "GE",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 691840
+    },
+    "elapsedMs": 2379,
+    "id": "20MinutesTV.fr",
+    "ok": true,
+    "name": "20 Minutes TV",
+    "country": "FR",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 497824
+    },
+    "elapsedMs": 2691,
+    "id": "AMCSeriesLatinAmerica.us",
+    "ok": true,
+    "name": "AMC Series Latin America",
+    "country": "US",
+    "categories": [
+      "series"
+    ],
+    "lineCount": 2
+  },
+  {
+    "elapsedMs": 318,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "AndTV.in",
+    "ok": false,
+    "name": "&TV",
+    "country": "IN",
+    "categories": [
+      "movies"
+    ],
+    "lineCount": 3
+  },
+  {
+    "elapsedMs": 897,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "AlAlamiya2.sd",
+    "ok": false,
+    "name": "Al Alamiya 2",
+    "country": "SD",
+    "categories": [
+      "education"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1046784
+    },
+    "elapsedMs": 912,
+    "id": "ArmeniaTVSatellite.am",
+    "ok": true,
+    "name": "Armenia TV Satellite",
+    "country": "AM",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 160176
+    },
+    "elapsedMs": 3006,
+    "id": "AasthaTamil.in",
+    "ok": true,
+    "name": "Aastha Tamil",
+    "country": "IN",
+    "categories": [
+      "religious"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 960,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "AzTV.az",
+    "ok": false,
+    "name": "Az TV",
+    "country": "AZ",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 3
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 1203952
+    },
+    "elapsedMs": 1825,
+    "id": "CCTV8.cn",
+    "ok": true,
+    "name": "CCTV-8",
+    "country": "CN",
+    "categories": [
+      "culture"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 1887,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "BravoTV.ar",
+    "ok": false,
+    "name": "Bravo TV",
+    "country": "AR",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 2
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 1286296
+    },
+    "elapsedMs": 2926,
+    "id": "BestClasicosTV.cr",
+    "ok": true,
+    "name": "BestClasicosTV",
+    "country": "CR",
+    "categories": [],
+    "lineCount": 3
+  },
+  {
+    "elapsedMs": 532,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "CNN.us",
+    "ok": false,
+    "name": "CNN",
+    "country": "US",
+    "categories": [
+      "news"
+    ],
+    "lineCount": 3
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2036416
+    },
+    "elapsedMs": 7123,
+    "id": "Canal2Gualeguay.ar",
+    "ok": true,
+    "name": "Canal 2 Gualeguay",
+    "country": "AR",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 8057,
+    "error": "IPTV 连接失败或超时",
+    "id": "CanalRicos.br",
+    "ok": false,
+    "name": "Canal Ricos",
+    "country": "BR",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 8057,
+    "error": "IPTV 连接失败或超时",
+    "id": "CTV2Atlantic.ca",
+    "ok": false,
+    "name": "CTV 2 Atlantic",
+    "country": "CA",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 82,
+    "error": "IPTV 域名无法解析",
+    "id": "ETVTelangana.in",
+    "ok": false,
+    "name": "ETV Telangana",
+    "country": "IN",
+    "categories": [
+      "news"
+    ],
+    "lineCount": 2
+  },
+  {
+    "elapsedMs": 215,
+    "error": "IPTV 域名无法解析",
+    "id": "DensLifeStyle.id",
+    "ok": false,
+    "name": "Dens Life & Style",
+    "country": "ID",
+    "categories": [
+      "lifestyle"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 494,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "DongThapTV.vn",
+    "ok": false,
+    "name": "Dong Thap TV",
+    "country": "VN",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 495008
+    },
+    "elapsedMs": 2786,
+    "id": "CinedAsiebyPlutoTV.de",
+    "ok": true,
+    "name": "Cine d'Asie by Pluto TV",
+    "country": "DE",
+    "categories": [
+      "movies"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 324,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "FilmexClasico.mx",
+    "ok": false,
+    "name": "Filmex Clasico",
+    "country": "MX",
+    "categories": [
+      "movies"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 684,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "GEMEntertainment.tr",
+    "ok": false,
+    "name": "GEM Entertainment",
+    "country": "TR",
+    "categories": [
+      "entertainment"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 478836
+    },
+    "elapsedMs": 2815,
+    "id": "ElRadio9090FM.eg",
+    "ok": true,
+    "name": "El Radio 9090 FM",
+    "country": "EG",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 3416148
+    },
+    "elapsedMs": 3116,
+    "id": "GuaranteeNews.in",
+    "ok": true,
+    "name": "Guarantee News",
+    "country": "IN",
+    "categories": [
+      "news"
+    ],
+    "lineCount": 2
+  },
+  {
+    "elapsedMs": 523,
+    "error": "IPTV 源未返回有效的 HLS 清单",
+    "id": "HKTV.us",
+    "ok": false,
+    "name": "HKTV",
+    "country": "US",
+    "categories": [
+      "education"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 168448
+    },
+    "elapsedMs": 1395,
+    "id": "KOCTChannel19.us",
+    "ok": true,
+    "name": "KOCT Channel 19",
+    "country": "US",
+    "categories": [
+      "education"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 848832
+    },
+    "elapsedMs": 2826,
+    "id": "ItsSupernaturalNetwork.us",
+    "ok": true,
+    "name": "It's Supernatural! Network",
+    "country": "US",
+    "categories": [
+      "religious"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 2722240
+    },
+    "elapsedMs": 7478,
+    "id": "KalacTV.gn",
+    "ok": true,
+    "name": "Kalac TV",
+    "country": "GN",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 3531392
+    },
+    "elapsedMs": 1828,
+    "id": "MatchArena.ru",
+    "ok": true,
+    "name": "Match! Arena",
+    "country": "RU",
+    "categories": [
+      "sports"
+    ],
+    "lineCount": 3
+  },
+  {
+    "elapsedMs": 2967,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "MTA2Europe.uk",
+    "ok": false,
+    "name": "MTA2 Europe",
+    "country": "UK",
+    "categories": [
+      "religious"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1555136
+    },
+    "elapsedMs": 3007,
+    "id": "LasEstrellasLatinAmerica.mx",
+    "ok": true,
+    "name": "Las Estrellas Latin America",
+    "country": "MX",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 4
+  },
+  {
+    "elapsedMs": 8050,
+    "error": "IPTV 连接失败或超时",
+    "id": "LTNFamily.pk",
+    "ok": false,
+    "name": "LTN Family",
+    "country": "PK",
+    "categories": [
+      "family"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 715904
+    },
+    "elapsedMs": 1334,
+    "id": "Now80s.uk",
+    "ok": true,
+    "name": "Now 80s",
+    "country": "UK",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 7
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 117688
+    },
+    "elapsedMs": 2118,
+    "id": "News18Gujarati.in",
+    "ok": true,
+    "name": "News18 Gujarati",
+    "country": "IN",
+    "categories": [
+      "news"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 531104
+    },
+    "elapsedMs": 2625,
+    "id": "Naruto.us",
+    "ok": true,
+    "name": "Naruto",
+    "country": "US",
+    "categories": [
+      "animation"
+    ],
+    "lineCount": 4
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 809152
+    },
+    "elapsedMs": 3127,
+    "id": "MielTV.pe",
+    "ok": true,
+    "name": "Miel TV",
+    "country": "PE",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 2
+  },
+  {
+    "elapsedMs": 1044,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "OmroepCentraalTV.nl",
+    "ok": false,
+    "name": "Omroep Centraal TV",
+    "country": "NL",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 1936024
+    },
+    "elapsedMs": 3414,
+    "id": "PlusMaisUm.br",
+    "ok": true,
+    "name": "+MaisUm",
+    "country": "BR",
+    "categories": [
+      "general",
+      "entertainment",
+      "movies",
+      "music"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1895416
+    },
+    "elapsedMs": 4865,
+    "id": "ParaisoTV.pr",
+    "ok": true,
+    "name": "Paraiso TV",
+    "country": "PR",
+    "categories": [
+      "religious"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 8063,
+    "error": "IPTV 连接失败或超时",
+    "id": "PlusTV.by",
+    "ok": false,
+    "name": "+TV",
+    "country": "BY",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 60,
+    "error": "IPTV 域名无法解析",
+    "id": "PopstarTV.us",
+    "ok": false,
+    "name": "Popstar! TV",
+    "country": "US",
+    "categories": [
+      "entertainment"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 464368
+    },
+    "elapsedMs": 2880,
+    "id": "PlutoTVAlbertoSordi.de",
+    "ok": true,
+    "name": "Pluto TV Alberto Sordi",
+    "country": "DE",
+    "categories": [
+      "movies"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 515888
+    },
+    "elapsedMs": 3086,
+    "id": "PlutoTVMisteriosMedicos.us",
+    "ok": true,
+    "name": "Pluto TV Misterios Medicos",
+    "country": "US",
+    "categories": [
+      "series"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1326904
+    },
+    "elapsedMs": 3825,
+    "id": "QatarTelevision.qa",
+    "ok": true,
+    "name": "Qatar Television",
+    "country": "QA",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 3
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1017456
+    },
+    "elapsedMs": 1273,
+    "id": "RRINet.id",
+    "ok": true,
+    "name": "RRI Net",
+    "country": "ID",
+    "categories": [],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1012192
+    },
+    "elapsedMs": 4149,
+    "id": "RedTVLebanon.lb",
+    "ok": true,
+    "name": "Red TV Lebanon",
+    "country": "LB",
+    "categories": [
+      "news"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 3637800
+    },
+    "elapsedMs": 7001,
+    "id": "RadioStudioDeltaTV.it",
+    "ok": true,
+    "name": "Radio Studio Delta TV",
+    "country": "IT",
+    "categories": [],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 8338,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "RUTCTV.kr",
+    "ok": false,
+    "name": "RUTC TV",
+    "country": "KR",
+    "categories": [
+      "religious"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 484100
+    },
+    "elapsedMs": 1900,
+    "id": "StingrayRomanceLatino.ca",
+    "ok": true,
+    "name": "Stingray Romance Latino",
+    "country": "CA",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 2697236
+    },
+    "elapsedMs": 2400,
+    "id": "ScottsdaleChannel11.us",
+    "ok": true,
+    "name": "Scottsdale Channel 11",
+    "country": "US",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1494976
+    },
+    "elapsedMs": 2463,
+    "id": "SindhTV.in",
+    "ok": true,
+    "name": "Sindh TV",
+    "country": "IN",
+    "categories": [
+      "religious"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 487680
+    },
+    "elapsedMs": 2713,
+    "id": "SouthParkKennyCollection.de",
+    "ok": true,
+    "name": "South Park: Kenny Collection",
+    "country": "DE",
+    "categories": [
+      "animation",
+      "comedy"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 730568
+    },
+    "elapsedMs": 2154,
+    "id": "T18.fr",
+    "ok": true,
+    "name": "T18",
+    "country": "FR",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2841432
+    },
+    "elapsedMs": 2253,
+    "id": "TVDirect13.cw",
+    "ok": true,
+    "name": "TV Direct 13",
+    "country": "CW",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 429580
+    },
+    "elapsedMs": 3241,
+    "id": "TRT1.tr",
+    "ok": true,
+    "name": "TRT 1",
+    "country": "TR",
+    "categories": [],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 1305472
+    },
+    "elapsedMs": 3558,
+    "id": "TKR.ru",
+    "ok": true,
+    "name": "TKR",
+    "country": "RU",
+    "categories": [],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 715,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "TVSolComunidade.br",
+    "ok": false,
+    "name": "TV Sol Comunidade",
+    "country": "BR",
+    "categories": [],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 728,
+    "error": "IPTV 域名无法解析",
+    "id": "TVIKIM.my",
+    "ok": false,
+    "name": "TVIKIM",
+    "country": "MY",
+    "categories": [],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 1197184
+    },
+    "elapsedMs": 1755,
+    "id": "Telecanal12.do",
+    "ok": true,
+    "name": "Telecanal 12",
+    "country": "DO",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 1,
+      "segmentBytes": 9332508
+    },
+    "elapsedMs": 8534,
+    "id": "TelewizjaLuban.pl",
+    "ok": true,
+    "name": "Telewizja Luban",
+    "country": "PL",
+    "categories": [
+      "general"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 157,
+    "error": "IPTV 域名无法解析",
+    "id": "Vevo90s.us",
+    "ok": false,
+    "name": "Vevo '90s",
+    "country": "US",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 4
+  },
+  {
+    "elapsedMs": 460,
+    "error": "IPTV HTTP 403：源可能失效或受地区限制",
+    "id": "VTV1.vn",
+    "ok": false,
+    "name": "VTV1",
+    "country": "VN",
+    "categories": [],
+    "lineCount": 2
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 592952
+    },
+    "elapsedMs": 1718,
+    "id": "XITENuevoLatino.us",
+    "ok": true,
+    "name": "XITE Nuevo Latino",
+    "country": "US",
+    "categories": [
+      "music"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 741660
+    },
+    "elapsedMs": 3757,
+    "id": "UCVTV.cl",
+    "ok": true,
+    "name": "UCV TV",
+    "country": "CL",
+    "categories": [
+      "culture"
+    ],
+    "lineCount": 1
+  },
+  {
+    "elapsedMs": 1033,
+    "error": "IPTV HTTP 404：源可能失效或受地区限制",
+    "id": "iFilmArabic.ir",
+    "ok": false,
+    "name": "iFilm Arabic",
+    "country": "IR",
+    "categories": [
+      "movies"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2472576
+    },
+    "elapsedMs": 3398,
+    "id": "scifi.ru",
+    "ok": true,
+    "name": ".sci-fi",
+    "country": "RU",
+    "categories": [
+      "science"
+    ],
+    "lineCount": 2
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 2469568
+    },
+    "elapsedMs": 3578,
+    "id": "black.ru",
+    "ok": true,
+    "name": ".black",
+    "country": "RU",
+    "categories": [
+      "entertainment"
+    ],
+    "lineCount": 1
+  },
+  {
+    "details": {
+      "manifestCount": 2,
+      "segmentBytes": 3447168
+    },
+    "elapsedMs": 6732,
+    "id": "red.ru",
+    "ok": true,
+    "name": ".red",
+    "country": "RU",
+    "categories": [
+      "entertainment"
+    ],
+    "lineCount": 3
+  }
+]

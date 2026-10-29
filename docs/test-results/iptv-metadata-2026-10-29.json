@@ -1,0 +1,11 @@
+{
+  "catalogCount": 10002,
+  "catalogFetchedAt": 1793250225,
+  "catalogSHA256": "9389f44c1aecb6c5935b5a46d2ea905515534de6698168eb14c3970fea590599",
+  "sampleCount": 100,
+  "sampleCountryCount": 43,
+  "firstLineSegmentOK": 66,
+  "testCatalogFetchedAt": 1793250850,
+  "channelDataSHA256": "dbe4c1c52cb271f20def3b43363b60cb990afa74a2885529242b292f88f91cf8",
+  "uniqueChannelsIncludingNative": 105
+}

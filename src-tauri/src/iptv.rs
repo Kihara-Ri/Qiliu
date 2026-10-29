@@ -758,6 +758,18 @@ mod tests {
             );
             ids
         };
+        if let Ok(count) = std::env::var("QILIU_IPTV_MATRIX_SAMPLE") {
+            let count = count.parse::<usize>().expect("sample must be an integer").clamp(1, 1000);
+            let cache = client.catalog.lock().await;
+            let channels = &cache.as_ref().unwrap().channels;
+            let count = count.min(channels.len());
+            let front = count.min(40);
+            ids = channels.iter().take(front).map(|c| c.id.clone()).collect();
+            let rest = count - front;
+            for index in 0..rest {
+                ids.push(channels[front + index * (channels.len() - front) / rest].id.clone());
+            }
+        }
         ids.sort();
         ids.dedup();
         let mut results = Vec::new();
@@ -765,6 +777,7 @@ mod tests {
             let jobs: Vec<_> = batch.iter().map(|id| {
                 let id = id.clone(); let client = client.clone(); let directory = directory.clone();
                 tauri::async_runtime::spawn(async move {
+                    let started = std::time::Instant::now();
                     let result = async {
                         let stream = client.resolve(&directory, &format!("iptv://channel/{id}"), 0).await?;
                         let session = stream.iptv_session_id.unwrap();
@@ -785,7 +798,10 @@ mod tests {
                         }
                         Err("播放清单嵌套过深".into())
                     }.await;
-                    let row = match result { Ok(details) => json!({"id":id,"ok":true,"details":details}), Err(error) => json!({"id":id,"ok":false,"error":error}) };
+                    let row = match result {
+                        Ok(details) => json!({"id":id,"ok":true,"details":details,"elapsedMs":started.elapsed().as_millis()}),
+                        Err(error) => json!({"id":id,"ok":false,"error":error,"elapsedMs":started.elapsed().as_millis()})
+                    };
                     println!("{}", serde_json::to_string(&row).unwrap());
                     row
                 })
