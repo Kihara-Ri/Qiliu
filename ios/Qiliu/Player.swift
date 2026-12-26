@@ -232,7 +232,14 @@ final class Playback: ObservableObject {
     )
   }
 
-  func play(_ source: Source, start: Int = 0, quality: String? = nil) {
+  func play(_ requestedSource: Source, start: Int = 0, quality: String? = nil) {
+    // Reuse a custom channel's current metadata, not an old URL from a
+    // previously saved history or resume entry. Never revive a deleted source.
+    guard let source = TVCustomSources.resolve(requestedSource, store: defaults) else {
+      if current == nil { defaults.removeObject(forKey: "last") }
+      notice = "此自定义频道已删除"
+      return
+    }
     let wanted = quality ?? (source.id == current?.id ? selected : "")
     manifestTask?.cancel()
     probingManifests = false
@@ -420,6 +427,7 @@ final class Playback: ObservableObject {
       source.isTelevision && !isHuya ? AVPlayerItemVideoOutput(pixelBufferAttributes: nil) : nil
     if let frameProbe { item.add(frameProbe) }
     var observedFrame = false
+    var recordedTV = false
     var outcome: PlaybackDiagnosis?
     var health: VideoHealth? = source.id.hasPrefix("https://tv.cctv.com/") ? VideoHealth() : nil
     if let health { item.add(health.output) }
@@ -531,6 +539,12 @@ final class Playback: ObservableObject {
         item.remove(probe)
         frameProbe = nil
       }
+      if observedFrame && !recordedTV && TVDirectoryCatalog.isTV(source) {
+        // Only an observed video frame can enter the TV history. A deleted
+        // custom source is excluded by the local history model.
+        TVViewingHistory.record(source, store: defaults)
+        recordedTV = true
+      }
       if health?.looksCorrupted(position) == true {
         outcome = .corrupt
         break
@@ -559,6 +573,9 @@ final class Playback: ObservableObject {
         if !started {
           started = true
           if !observedFrame { updateLine(reportID, .clockAdvanced) }
+          if isCCTV, observedFrame, notice == "画面未正常加载，尝试其他已公布画质" {
+            notice = "已检测到视频帧 · " + (options.first(where: { $0.id == selected })?.label ?? "当前画质")
+          }
           defaults.set(try? JSONEncoder().encode(source), forKey: "last")
           message = ""
           syncPresence()
