@@ -138,6 +138,6 @@ Shared/
 
 1. 在 Mac 上运行 `ios/setup-compatibility.sh`。脚本从 VideoLAN 官网取得固定版本二进制并校验 CocoaPods Specs 发布的 SHA-256，解包到被 Git 忽略的 `ios/Dependencies/`。
 2. 用原有 Xcode 工程构建。已启用内核时，电视频道播放失败会尝试同一条已核实无保护声明的 HTTPS HLS 路线；可从更多选项切换内核。没有安装 SDK 的构建仍正常编译，不显示兼容功能。
-3. 仅用播放清单文本做检查；HTTP 权限错误、地区限制、保护/加密声明及未确认清单不会触发兼容内核。VLC 通过公开的解码/显示计数和视频输出证据确认成功，不把音频时钟当视频。兼容模式暂不支持系统画中画。
+3. 仅用播放清单文本做检查；HTTP 权限错误、地区限制、保护/加密声明及未确认清单不会触发兼容内核。VLC 通过公开的解码/显示计数和视频输出证据确认成功，不把音频时钟当视频。兼容模式使用 VLC 软件解码，不支持系统画中画。央视兼容模式对用户正在观看的已解码画面进行小尺寸、本机临时色彩采样；只保留灰屏判定，立即移除采样图片，不下载或传输画面。多次持续灰屏则尝试下一条已公布且通过检查的线路。单帧灰色不视为失败。
 4. 测试纯模型：`swiftc ios/Qiliu/Model/{PlaybackDiagnosis,TVPlaybackEngine}.swift ios/Tests/TVEngineFallbackTests.swift -o /tmp/qiliu-vlc-tests && /tmp/qiliu-vlc-tests`。调试版可用明确传入的自制无版权合成样本，测试时不访问节目信号。
 5. 正式发行包含 VLC 时，应遵守 VideoLAN 的 LGPL-2.1-or-later 及其依赖许可证、提供对应源代码和适用的重新链接方式，随包带许可证告知；详见项目 `THIRD_PARTY_NOTICES.md`。不要把二进制 SDK 提交到 Git。

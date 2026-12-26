@@ -318,7 +318,8 @@ final class Playback: ObservableObject {
         var renewals = 0
         var first = start
         var lastRecovery = Date.distantPast
-        var triedCompatibility = false
+        var checkedCompatibility = Set<URL>()
+        var preferCompatibleRoutes = useCompatibility
         let limit = isHuya ? 4 : isCCTV ? 0 : 1
         while renewals <= limit {
           try Task.checkCancellation()
@@ -348,20 +349,27 @@ final class Playback: ObservableObject {
             syncPresence()
             let route = lines[index]
             var progressed: Bool
-            let permittedCompatibility = useCompatibility ? await allowsCompatibility(route, source: saved) : false
+            let permittedCompatibility: Bool
+            if preferCompatibleRoutes {
+              checkedCompatibility.insert(route)
+              permittedCompatibility = await allowsCompatibility(route, source: saved)
+            } else {
+              permittedCompatibility = false
+            }
             if permittedCompatibility {
               try Task.checkCancellation()
               progressed = try await watchCompatibility(route, source: saved)
             } else {
-              if useCompatibility { notice = "该线路未通过明文清单检查，保留原生播放器" }
+              if preferCompatibleRoutes { notice = "该线路未通过明文清单检查，保留原生播放器" }
               activeEngine = .native
               progressed = try await watch(route, source: saved, replay: resolved.replay)
-              if !progressed, !triedCompatibility, compatibilityAvailable,
+              if !progressed, !checkedCompatibility.contains(route), compatibilityAvailable,
                 TVDirectoryCatalog.isTV(saved),
                 let failure = lineDiagnostics.last?.result,
                 TVEngineFallbackPolicy.canRetry(failure) {
-                triedCompatibility = true
+                checkedCompatibility.insert(route)
                 if await allowsCompatibility(route, source: saved) {
+                  preferCompatibleRoutes = true
                   try Task.checkCancellation()
                   notice = "原生画面异常，使用兼容内核尝试同一线路"
                   progressed = try await watchCompatibility(route, source: saved)
@@ -512,7 +520,7 @@ final class Playback: ObservableObject {
       let wantsVLC = ProcessInfo.processInfo.arguments.contains("-compatibility")
       let out = URL.documentsDirectory.appending(path: wantsVLC ? "synthetic-vlc-result.txt" : "synthetic-tv-result.txt")
       var results: [String] = []
-      for name in ["synthetic-h264.mp4", "synthetic-hevc.mp4", "synthetic-audio.m4a"] {
+      for name in ["synthetic-h264.mp4", "synthetic-hevc.mp4", "synthetic-audio.m4a"] + (wantsVLC ? ["synthetic-gray.mp4"] : []) {
         let path = URL.documentsDirectory.appending(path: name)
         guard FileManager.default.fileExists(atPath: path.path) else { results.append(name + " missing"); continue }
         let source = Source(title: "务实测试 " + name, id: "iptv:QiliuSynthetic.jp", lines: [path], country: "JP")
@@ -520,8 +528,8 @@ final class Playback: ObservableObject {
         for _ in 0..<50 {
           try? await Task.sleep(for: .milliseconds(400))
           let report = lineDiagnostics.last
-          if name.contains("audio") {
-            if report?.result == .videoMissing { break }
+          if name.contains("audio") || name.contains("gray") {
+            if report?.result == .videoMissing || report?.result == .grayVideo { break }
           } else if report?.observedFrame == true && displayReady { break }
           if failed { break }
         }
@@ -574,6 +582,9 @@ final class Playback: ObservableObject {
     }
     defer { compatibilityDriver.stop(token) }
     var evidence = TVCompatibilityEvidence()
+    var grayEvidence = TVGrayFrameEvidence()
+    let checkGray = source.id.hasPrefix("https://tv.cctv.com/") || url.isFileURL
+    var pictureFirstSeen: Date?
     var started = false
     var previous = -1.0
     var waiting = 0.0
@@ -588,7 +599,19 @@ final class Playback: ObservableObject {
       let advancing = data.seconds > previous + 0.1
       evidence.observe(decoded: data.decoded, displayed: data.displayed, hasOutput: data.hasOutput,
         advancing: advancing, interval: 0.4)
-      if evidence.observedPicture && !started {
+      if evidence.observedPicture && checkGray {
+        if pictureFirstSeen == nil { pictureFirstSeen = Date() }
+        if let tone = compatibilityDriver.frameTone(token, advancing: advancing) {
+          grayEvidence.observe(tone, at: data.seconds)
+        }
+        if grayEvidence.persistentGray { outcome = .grayVideo; break }
+      }
+      // A decoder counter is not proof of useful content. Allow the initial
+      // frame check a few seconds, but don't block legitimate playback forever
+      // if the backend cannot produce a local diagnostic snapshot.
+      let pictureCheckReady = !checkGray || grayEvidence.normalObserved
+        || (grayEvidence.grayCount == 0 && pictureFirstSeen.map { Date().timeIntervalSince($0) >= 5 } == true)
+      if evidence.observedPicture && pictureCheckReady && !started {
         if let i = lineDiagnostics.firstIndex(where: { $0.id == id }) {
           lineDiagnostics[i].dimensions = "\(Int(data.size.width))x\(Int(data.size.height))"
           lineDiagnostics[i].displayReady = true
@@ -612,7 +635,7 @@ final class Playback: ObservableObject {
       if started { outcome = .stalled }
     }
     updateLine(id, outcome, frame: evidence.observedPicture)
-    return started
+    return started && outcome != .grayVideo
   }
 
   private func watch(_ url: URL, source: Source, replay: Bool) async throws -> Bool {

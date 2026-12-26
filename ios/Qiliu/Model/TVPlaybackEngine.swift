@@ -10,7 +10,7 @@ enum TVPlaybackEngine: String {
 enum TVEngineFallbackPolicy {
   static func canRetry(_ result: PlaybackDiagnosis) -> Bool {
     switch result {
-    case .videoMissing, .displayMissing, .blackVideo, .codec, .corrupt: return true
+    case .videoMissing, .displayMissing, .blackVideo, .grayVideo, .codec, .corrupt: return true
     default: return false
     }
   }
@@ -31,4 +31,39 @@ struct TVCompatibilityEvidence {
     if advancing && !observedPicture { advancingWithoutPicture += max(0, min(interval, 1)) }
   }
   var missingPicture: Bool { !observedPicture && advancingWithoutPicture >= 12 }
+}
+
+// Sampled luminance and chroma only; a single gray scene is not failed video.
+enum TVFrameTone: Equatable {
+  case neutralGray, normal
+  static func classify(rgba: [UInt8]) -> Self? {
+    guard rgba.count >= 16, rgba.count % 4 == 0 else { return nil }
+    var neutral = 0
+    var lo = 255, hi = 0
+    for i in stride(from: 0, to: rgba.count, by: 4) {
+      let r = Int(rgba[i]), g = Int(rgba[i+1]), b = Int(rgba[i+2])
+      let y = (r + g + b) / 3
+      if abs(r-g) <= 5 && abs(g-b) <= 5 && (105...150).contains(y) { neutral += 1 }
+      lo = min(lo, y); hi = max(hi, y)
+    }
+    return neutral * 100 >= (rgba.count / 4) * 97 && hi - lo <= 14 ? .neutralGray : .normal
+  }
+}
+struct TVGrayFrameEvidence {
+  private(set) var grayCount = 0
+  private(set) var firstGray: Double?
+  private(set) var persistentGray = false
+  private(set) var normalObserved = false
+  mutating func observe(_ tone: TVFrameTone, at seconds: Double) {
+    if tone == .normal {
+      normalObserved = true
+      grayCount = 0
+      firstGray = nil
+      persistentGray = false
+    } else {
+      if firstGray == nil { firstGray = seconds }
+      grayCount += 1
+      persistentGray = grayCount >= 3 && seconds - (firstGray ?? seconds) >= 3.0
+    }
+  }
 }

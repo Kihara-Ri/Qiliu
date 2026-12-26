@@ -41,6 +41,12 @@ struct PlaybackNotice: View {
           .lineLimit(2)
           .frame(maxWidth: 280)
 
+        if !model.failed, let source = model.current, model.compatibilityAvailable,
+          TVDirectoryCatalog.isTV(source), model.activeEngine == .native {
+          Button("直接试用兼容内核") { model.switchPlaybackEngine() }
+            .font(.caption.weight(.semibold)).buttonStyle(.bordered)
+            .accessibilityIdentifier("switchConnectingCompatibility")
+        }
         if model.failed, let source = model.current {
           HStack(spacing: compact ? 5 : 10) {
             if model.compatibilityAvailable && TVDirectoryCatalog.isTV(source) {

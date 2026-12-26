@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 #if canImport(MobileVLCKit)
 import MobileVLCKit
 #endif
@@ -28,7 +29,10 @@ final class NativeVLCDriver {
   let surface = UIView(frame: .zero)
   private(set) var activeID: UUID?
   #if canImport(MobileVLCKit)
-  private lazy var player = VLCMediaPlayer()
+  private lazy var player = VLCMediaPlayer(options: ["--avcodec-hw=none"])
+  private var pendingSnapshot: URL?
+  private var snapshotRequestedAt = Date.distantPast
+  private var lastSnapshotRequest = Date.distantPast
   #endif
 
   init() { surface.backgroundColor = .black; surface.clipsToBounds = true }
@@ -48,6 +52,41 @@ final class NativeVLCDriver {
     #else
     return nil
     #endif
+  }
+
+  /// Tiny temporary frame from the user's current, already-playing session.
+  /// Only its color classification survives; never log or transfer the image.
+  func frameTone(_ id: UUID, advancing: Bool) -> TVFrameTone? {
+    #if canImport(MobileVLCKit)
+    guard activeID == id else { return nil }
+    let now = Date()
+    if let url = pendingSnapshot {
+      if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        let image = CGImageSourceCreateImageAtIndex(source, 0, nil) {
+        pendingSnapshot = nil
+        try? FileManager.default.removeItem(at: url)
+        var pixels = [UInt8](repeating: 0, count: 16*16*4)
+        let result = pixels.withUnsafeMutableBytes { bytes -> Bool in
+          guard let ctx = CGContext(data: bytes.baseAddress, width: 16, height: 16,
+            bitsPerComponent: 8, bytesPerRow: 16*4, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+          ctx.draw(image, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+          return true
+        }
+        return result ? TVFrameTone.classify(rgba: pixels) : nil
+      }
+      if now.timeIntervalSince(snapshotRequestedAt) < 2 { return nil }
+      try? FileManager.default.removeItem(at: url)
+      pendingSnapshot = nil
+    }
+    guard advancing, now.timeIntervalSince(lastSnapshotRequest) >= 1.8 else { return nil }
+    let url = FileManager.default.temporaryDirectory.appending(path: "qiliu-frame-\(UUID().uuidString).png")
+    pendingSnapshot = url
+    snapshotRequestedAt = now
+    lastSnapshotRequest = now
+    player.saveVideoSnapshot(at: url.path, withWidth: 64, andHeight: 0)
+    #endif
+    return nil
   }
 
   func report(_ id: UUID) -> NativeVLCReport? {
@@ -84,6 +123,9 @@ final class NativeVLCDriver {
     if let token, token != activeID { return }
     guard activeID != nil else { return }
     activeID = nil
+    if let url = pendingSnapshot { try? FileManager.default.removeItem(at: url) }
+    pendingSnapshot = nil
+    lastSnapshotRequest = .distantPast
     player.stop()
     player.media = nil
     player.drawable = nil

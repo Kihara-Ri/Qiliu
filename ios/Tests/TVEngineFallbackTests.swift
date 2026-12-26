@@ -29,6 +29,19 @@ import Foundation
     expect(!decodedOnly.observedPicture, "Decoded blocks without display are insufficient")
     decodedOnly.observe(decoded: 12, displayed: 3, hasOutput: true, advancing: true, interval: 0.4)
     expect(decodedOnly.observedPicture, "VLC reported displayed picture")
+    let gray: [UInt8] = Array(repeating: [UInt8](arrayLiteral: 128, 128, 128, 255), count: 256).flatMap { $0 }
+    expect(TVFrameTone.classify(rgba: gray) == .neutralGray, "Uniform middle gray detected")
+    var varied = gray
+    for i in stride(from: 0, to: varied.count, by: 16) { varied[i] = 0; varied[i+1] = 200 }
+    expect(TVFrameTone.classify(rgba: varied) == .normal, "Real detail not classified gray")
+    var tone = TVGrayFrameEvidence()
+    tone.observe(.neutralGray, at: 0)
+    tone.observe(.neutralGray, at: 1.9)
+    expect(!tone.persistentGray, "Single scene not premature")
+    tone.observe(.neutralGray, at: 3.8)
+    expect(tone.persistentGray, "Sustained gray triggers retry")
+    tone.observe(.normal, at: 5)
+    expect(!tone.persistentGray && tone.normalObserved, "Valid frame clears gray evidence")
     print("\(checks) decoder fallback contracts passed")
   }
 }
