@@ -149,8 +149,10 @@ struct AnchorHit: Identifiable, Equatable {
 actor BiliBuvidCache {
   static let shared = BiliBuvidCache()
   private var buvid3: String?
+  func invalidate() { buvid3 = nil }
   func headerCookie() async -> String {
-    if let saved = BiliSession.cookie(), !saved.isEmpty { return saved }
+    // Public search does not need the user's login cookie. A stale logged-in
+    // session must not disable the Bilibili provider.
     if let cached = buvid3 { return "buvid3=\(cached)" }
     if let data = try? await Resolver.json("https://api.bilibili.com/x/frontend/finger/spi").obj("data") {
       let b3 = data.str("b_3")
@@ -163,34 +165,43 @@ actor BiliBuvidCache {
   }
 }
 
+struct AnchorSearchResult {
+  var hits: [AnchorHit] = []
+  var unavailablePlatforms: [String] = []
+}
+
 enum AnchorSearch {
-  static func search(_ rawQuery: String) async -> [AnchorHit] {
+  static func search(_ rawQuery: String) async -> AnchorSearchResult {
     let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !query.isEmpty,
-      let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed)
-    else { return [] }
+    // URL query values must encode &, = and #, not allow them to become parameters.
+    let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+    guard !query.isEmpty, let encoded = query.addingPercentEncoding(withAllowedCharacters: allowed)
+    else { return AnchorSearchResult() }
     async let huya = searchHuya(encoded)
     async let bili = searchBilibili(encoded)
     async let douyu = searchDouyu(encoded)
-    let combined = await huya + bili + douyu
-    var seen = Set<String>()
-    let unique = combined.filter { seen.insert($0.id).inserted }
-    return unique.sorted { a, b in
-      if a.live != b.live { return a.live && !b.live }
-      return false
-    }
+    let providers = await [("Bilibili", bili), ("虎牙", huya), ("斗鱼", douyu)]
+    let all = providers.flatMap { $0.1 ?? [] }
+    return AnchorSearchResult(
+      hits: AnchorSearchRanking.rank(all, query: query, id: { $0.id },
+        name: { $0.source.displayTitle }, platform: { $0.platform }, live: { $0.live }),
+      unavailablePlatforms: providers.compactMap { $0.1 == nil ? $0.0 : nil })
   }
 
-  private static func searchHuya(_ encoded: String) async -> [AnchorHit] {
+  private static func searchHuya(_ encoded: String) async -> [AnchorHit]? {
     let url =
       "https://search.cdn.huya.com/?m=Search&do=getSearchContent&q=\(encoded)&v=4&typ=-5&livestate=0&rows=8&start=0"
-    guard let json = try? await Resolver.json(url) else { return [] }
-    let docs = json.obj("response").obj("1").rows("docs")
+    guard let json = try? await Resolver.json(url),
+      json.obj("responseHeader").str("status") == "0"
+    else { return nil }
+    let group = json.obj("response").obj("1")
+    guard !group.isEmpty else { return nil }
+    let docs = group.rows("docs")
     return docs.compactMap { doc in
       let roomId = doc.str("room_id")
       let nick = stripTags(doc.str("game_nick"))
       guard !roomId.isEmpty, roomId != "0", !nick.isEmpty else { return nil }
-      let live = (doc["gameLiveOn"] as? Bool) ?? (doc.str("gameLiveOn") == "1")
+      let live = doc.str("gameLiveOn") == "1"
       let category = stripTags(doc.str("game_name"))
       let avatar = Resolver.https(doc.str("game_avatarUrl180")) ?? Resolver.https(doc.str("game_avatarUrl52"))
       let source = Source(title: nick, id: "https://www.huya.com/\(roomId)", avatar: avatar)
@@ -198,17 +209,18 @@ enum AnchorSearch {
     }
   }
 
-  private static func searchDouyu(_ encoded: String) async -> [AnchorHit] {
+  private static func searchDouyu(_ encoded: String) async -> [AnchorHit]? {
     let url =
       "https://www.douyu.com/japi/search/api/searchAnchor?kw=\(encoded)&page=1&pageSize=8&filterType=0"
-    guard let json = try? await Resolver.json(url, headers: ["Referer": "https://www.douyu.com/"])
-    else { return [] }
+    guard let json = try? await Resolver.json(url, headers: ["Referer": "https://www.douyu.com/"]),
+      json.str("error") == "0", !json.obj("data").isEmpty
+    else { return nil }
     let anchors = json.obj("data").rows("relateAnchor")
     return anchors.compactMap { row in
       let rid = row.str("rid")
       let nick = stripTags(row.str("nickName"))
       guard !rid.isEmpty, rid != "0", !nick.isEmpty else { return nil }
-      let live = row.str("isLive") == "1" || (row["isLive"] as? Bool) == true
+      let live = row.str("isLive") == "1"
       let category = stripTags(row.str("cateName"))
       let avatar = Resolver.https(row.str("avatar"))
       let source = Source(title: nick, id: "https://www.douyu.com/\(rid)", avatar: avatar)
@@ -216,19 +228,32 @@ enum AnchorSearch {
     }
   }
 
-  private static func searchBilibili(_ encoded: String) async -> [AnchorHit] {
+  private static func searchBilibili(_ encoded: String) async -> [AnchorHit]? {
     let url =
       "https://api.bilibili.com/x/web-interface/search/type?search_type=live_user&keyword=\(encoded)&page=1"
-    var headers = ["Referer": "https://search.bilibili.com/"]
-    let cookie = await BiliBuvidCache.shared.headerCookie()
-    if !cookie.isEmpty { headers["Cookie"] = cookie }
-    guard let json = try? await Resolver.json(url, headers: headers) else { return [] }
-    let rows = json.obj("data").rows("result")
+    func get() async -> Object? {
+      let cookie = await BiliBuvidCache.shared.headerCookie()
+      var headers = ["Referer": "https://search.bilibili.com/"]
+      if !cookie.isEmpty { headers["Cookie"] = cookie }
+      guard let json = try? await Resolver.json(url, headers: headers),
+        json.str("code") == "0", !json.obj("data").isEmpty else { return nil }
+      return json.obj("data")
+    }
+    var result = await get()
+    if result == nil && !Task.isCancelled {
+      // Retry once with newly obtained anonymous session metadata.
+      await BiliBuvidCache.shared.invalidate()
+      result = await get()
+    }
+    guard let result else { return nil }
+    guard let rows = result["result"] as? [Object] else {
+      return result.str("numResults") == "0" ? [] : nil
+    }
     return rows.prefix(8).compactMap { row in
       let roomId = row.str("roomid")
       let nick = stripTags(row.str("uname"))
       guard !roomId.isEmpty, roomId != "0", !nick.isEmpty else { return nil }
-      let live = (row["is_live"] as? Bool) == true || row.str("live_status") == "1"
+      let live = row.str("is_live") == "1" || row.str("live_status") == "1"
       let category = stripTags(row.str("cate_name"))
       let rawFace = row.str("uface")
       let normalizedFace = rawFace.hasPrefix("//") ? "https:" + rawFace : rawFace

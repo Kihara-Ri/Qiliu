@@ -49,4 +49,39 @@ final class ViewerTests: XCTestCase {
     app.buttons["关闭设置"].tap()
     XCTAssertTrue(app.buttons["login"].waitForNonExistence(timeout: 3))
   }
+  @MainActor func testLiveAlertsAreIndependentOfBookmarks() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-liveAlertFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let gear = app.buttons["gear"]
+    XCTAssertTrue(gear.waitForExistence(timeout: 12))
+    func bell(_ name: String) -> XCUIElement {
+      app.buttons.matching(NSPredicate(format: "identifier == %@ AND value CONTAINS %@", "liveAlertBell", name)).firstMatch
+    }
+    let alice = bell("测试主播 A")
+    let bob = bell("测试主播 B")
+    XCTAssertTrue(alice.waitForExistence(timeout: 4))
+    XCTAssertTrue(bob.waitForExistence(timeout: 4))
+    XCTAssertEqual(alice.label, "开启开播提醒")
+    XCTAssertEqual(bob.label, "开启开播提醒")
+    alice.tap()
+    XCTAssertEqual(alice.label, "关闭开播提醒")
+    XCTAssertEqual(bob.label, "开启开播提醒")
+    // A stays subscribed when its bookmark is removed.
+    app.buttons["取消收藏"].firstMatch.tap()
+    XCTAssertFalse(alice.exists)
+    XCTAssertTrue(bob.exists)
+    gear.tap()
+    XCTAssertTrue(app.switches["liveAlertsEnabled"].waitForExistence(timeout: 5))
+    if !alice.isHittable { app.swipeUp() }
+    XCTAssertTrue(alice.waitForExistence(timeout: 4))
+    XCTAssertEqual(alice.label, "关闭开播提醒")
+    alice.tap()
+    XCTAssertFalse(alice.exists)
+    let count = app.descendants(matching: .any)["liveAlertsCount"].firstMatch
+    XCTAssertTrue(count.waitForExistence(timeout: 4))
+    XCTAssertEqual(count.value as? String, "0 位")
+  }
+
 }

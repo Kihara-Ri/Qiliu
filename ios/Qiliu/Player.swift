@@ -66,7 +66,15 @@ final class Playback: ObservableObject {
     observeAudioSession()
     #if DEBUG
       let args = ProcessInfo.processInfo.arguments
-      if args.contains("-uiTest"), args.contains("-audit") {
+      if args.contains("-uiTest"), args.contains("-liveAlertFixture") {
+      favorites = [
+        Source(title: "测试主播 A", id: "https://www.huya.com/10000000001"),
+        Source(title: "测试主播 B", id: "https://live.bilibili.com/10000000002")
+      ]
+      statuses = Dictionary(uniqueKeysWithValues: favorites.map { ($0.id, "未开播") })
+      return
+    }
+    if args.contains("-uiTest"), args.contains("-audit") {
         player.isMuted = true
         Task { await self.audit() }
         return
@@ -97,6 +105,9 @@ final class Playback: ObservableObject {
   }
 
   func refreshFavorite(_ source: Source) async {
+    #if DEBUG
+      if ProcessInfo.processInfo.arguments.contains("-liveAlertFixture") { return }
+    #endif
     guard source.lines.isEmpty, let info = try? await Resolver.resolve(source, metadata: true),
       !Task.isCancelled, let i = favorites.firstIndex(where: { $0.id == source.id })
     else { return }

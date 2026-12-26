@@ -14,7 +14,9 @@ struct ChannelBrowser: View {
   /// 抽屉收起时为 false：不挂载输入框，收藏也不再轮询开播状态。
   let mounted: Bool
   let anchorHits: [AnchorHit]
+  let anchorFailures: [String]
   let searchingAnchors: Bool
+  let onRetrySearch: () -> Void
   let onSubmit: () -> Void
   let onPlay: (Source) -> Void
   let onPlayHit: (Source) -> Void
@@ -49,7 +51,7 @@ struct ChannelBrowser: View {
 
       if isKeywordSearch {
         SearchResults(
-          query: trimmed, hits: anchorHits, searching: searchingAnchors, channels: channels,
+          query: trimmed, hits: anchorHits, failures: anchorFailures, searching: searchingAnchors, channels: channels, onRetry: onRetrySearch,
           onPlay: onPlay, onPlayHit: onPlayHit)
       } else {
         Picker("选台列表", selection: $listTab) {

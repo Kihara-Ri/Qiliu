@@ -26,6 +26,10 @@ struct PhoneSettingsSheet: View {
           Toggle("启动时继续播放", isOn: $model.resume)
         }
 
+        Section("主播通知") {
+          LiveAlertSettings()
+        }
+
         Section("外观") {
           Picker("主题配色", selection: $ice) {
             Text("暖色").tag(false)
