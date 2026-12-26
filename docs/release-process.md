@@ -52,6 +52,8 @@ git push --atomic origin main v1.4.1
 | Windows | windows-latest / x64 | `npm ci` → `npm run check` → Tauri release NSIS | `Qiliu-1.4.1-Windows-x64-setup.exe` |
 | Android | ubuntu-latest + Java 17 + Android / Rust ARM64 工具链 | 前端检查 → 初始化 Android → 同步图标 → 配置签名 → release APK | `Qiliu-1.4.1-Android-arm64.apk` 或 `Qiliu-1.4.1-Android-arm64-debug.apk` |
 
+从 1.5.5 起，Check 和 Release 工作流使用 `macos-15`（ARM64）；旧 `macos-14` 在当前运行环境无法启动。上表保留 1.4.1 的历史构建环境。
+
 macOS 当前只构建 Apple Silicon 版本，不是 Intel 或 Universal 包。没有额外提供 Linux 和 iOS 发布目标。
 
 Android 始终使用 release 编译；文件名 `-debug` 表示使用调试密钥签名，不表示使用 debug 编译。正式签名通过仓库 Secret 注入；密码和 keystore 不得进入代码或日志。临时 CI 调试密钥可能与旧安装包不同，不能承诺覆盖升级；应先保留收藏等数据。macOS 包未经过 Apple 公证。
