@@ -140,6 +140,10 @@ struct Viewer: View {
         )
         .preferredColorScheme(.dark)
       }
+      .fullScreenCover(item: $model.officialTVChannel) { channel in
+        TVCCTVOfficialPlayer(channel: channel)
+          .preferredColorScheme(.dark)
+      }
       .sheet(isPresented: $model.diagnosticsOpen) {
         PlaybackDiagnosticsSheet()
           .preferredColorScheme(.dark)

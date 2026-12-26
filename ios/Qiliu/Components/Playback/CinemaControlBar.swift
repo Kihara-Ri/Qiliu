@@ -38,6 +38,10 @@ struct CinemaControlBar: View {
           systemName: "waveform.path.ecg", label: "播放数据",
           highlighted: statsOpen, action: actions.toggleStats)
       }
+      if let official = TVCCTVOfficialChannel.forSource(current) {
+        ControlIconButton(systemName: "play.rectangle", label: "切换官方播放器",
+          action: { model.openOfficialTV(official) })
+      }
       ControlIconButton(
         systemName: "stethoscope", label: "线路诊断",
         iconSize: 15, action: { model.diagnosticsOpen = true })

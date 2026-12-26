@@ -44,6 +44,7 @@ struct TVSearchSection: View {
               .font(.caption.weight(.medium)).padding(.horizontal, 8)
           }
         }
+        if TVCCTVOfficialChannel.matchesInternational(query) { CCTVInternationalRow() }
         TVAuthorizedNewsSection(entries: TVAuthorizedNews.search(query))
         if channels.isEmpty && loadError.isEmpty {
           ProgressView("搜索全部电视频道…").font(.caption)
@@ -51,7 +52,7 @@ struct TVSearchSection: View {
         } else if channels.isEmpty {
           Button("电视目录暂不可用，重试") { attempt += 1 }.font(.caption)
             .padding(.horizontal, 8)
-        } else if matches.isEmpty && TVAuthorizedNews.search(query).isEmpty {
+        } else if matches.isEmpty && TVAuthorizedNews.search(query).isEmpty && !TVCCTVOfficialChannel.matchesInternational(query) {
           Text("未找到带播放线路的电视频道。可在电视页添加自己的合法直播源。")
             .font(.caption).foregroundStyle(palette.muted).padding(.horizontal, 8)
         }

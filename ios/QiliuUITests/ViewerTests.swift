@@ -174,6 +174,33 @@ final class ViewerTests: XCTestCase {
     XCTAssertFalse(app.buttons["关闭开播提醒"].exists)
   }
 
+  @MainActor func testCCTVOfficialFallbackInsideApp() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-cctvOfficialFixture", "-tvNavigationFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let fallback = app.buttons["switchCCTVOfficial"]
+    XCTAssertTrue(fallback.waitForExistence(timeout: 12))
+    XCTAssertTrue(fallback.isHittable)
+    fallback.tap()
+    XCTAssertTrue(app.navigationBars["CCTV-1 综合"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["cctvOfficialFixture"].exists)
+    XCTAssertTrue(app.buttons["retryNativeCCTV"].exists)
+    app.buttons["closeCCTVOfficial"].tap()
+    XCTAssertTrue(fallback.waitForExistence(timeout: 5))
+    let tv = app.segmentedControls.firstMatch.buttons["电视"]
+    XCTAssertTrue(tv.waitForExistence(timeout: 4))
+    tv.tap()
+    let international = app.buttons["cctvInternationalPlayer"]
+    for _ in 0..<5 where !international.isHittable { app.swipeUp() }
+    XCTAssertTrue(international.waitForExistence(timeout: 4))
+    international.tap()
+    XCTAssertTrue(app.navigationBars["CCTV-4 中文国际（亚洲）"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.descendants(matching: .any)["cctvOfficialFixture"].exists)
+    XCTAssertFalse(app.buttons["retryNativeCCTV"].exists)
+    app.buttons["closeCCTVOfficial"].tap()
+  }
+
   @MainActor func testTVSearchBeforeOpeningDirectory() {
     let app = XCUIApplication()
     app.launchArguments = ["-uiTest", "-tvNavigationFixture"]

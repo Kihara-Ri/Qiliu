@@ -16,6 +16,7 @@ final class Playback: ObservableObject {
   @Published private(set) var displayReady = false
   @Published private(set) var videoLayerRevision = 0
   @Published var diagnosticsOpen = false
+  @Published var officialTVChannel: TVCCTVOfficialChannel?
   @Published private(set) var index = 0
   @Published var isPaused = false
   @Published private(set) var favorites: [Source]
@@ -60,6 +61,11 @@ final class Playback: ObservableObject {
     volume = store.object(forKey: "volume") as? Float ?? 1
     resume = store.object(forKey: "resume") as? Bool ?? true
     muted = store.bool(forKey: "muted")
+    let canonicalFavorites = TVDirectoryCatalog.unique(favorites.map(TVPublicSources.preferred))
+    if canonicalFavorites != favorites {
+      favorites = canonicalFavorites
+      store.set(try? JSONEncoder().encode(canonicalFavorites), forKey: "favorites")
+    }
     player.isMuted = muted
     player.volume = volume
     try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -86,6 +92,12 @@ final class Playback: ObservableObject {
         Source(title: "测试主播 B", id: "https://live.bilibili.com/10000000002")
       ]
       statuses = Dictionary(uniqueKeysWithValues: favorites.map { ($0.id, "未开播") })
+      return
+    }
+    if args.contains("-uiTest"), args.contains("-cctvOfficialFixture") {
+      current = Source.tv[0]
+      failed = true
+      message = "未观察到视频画面"
       return
     }
     if args.contains("-uiTest"), args.contains("-tvDiagnosticsFixture") {
@@ -197,7 +209,22 @@ final class Playback: ObservableObject {
     )
   }
 
+  func openOfficialTV(_ channel: TVCCTVOfficialChannel) {
+    session?.cancel()
+    session = nil
+    manifestTask?.cancel()
+    player.pause()
+    player.replaceCurrentItem(with: nil)
+    isPaused = true
+    syncPresence()
+    officialTVChannel = channel
+  }
+
   func setPaused(_ paused: Bool) {
+    if !paused, player.currentItem == nil, let source = current, session == nil {
+      play(source)
+      return
+    }
     if paused {
       player.pause()
       isPaused = true
@@ -248,6 +275,7 @@ final class Playback: ObservableObject {
       return
     }
     let source = TVPublicSources.preferred(resolvedSource)
+    officialTVChannel = nil
     let wanted = quality ?? (source.id == current?.id ? selected : "")
     manifestTask?.cancel()
     probingManifests = false

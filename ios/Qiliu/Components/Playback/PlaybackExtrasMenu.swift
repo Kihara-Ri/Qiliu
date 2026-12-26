@@ -25,6 +25,11 @@ struct PlaybackExtrasMenu: View {
           Label(statsOpen ? "隐藏播放数据" : "显示播放数据", systemImage: "waveform.path.ecg")
         }
       }
+      if let official = TVCCTVOfficialChannel.forSource(current) {
+        Button { model.openOfficialTV(official) } label: {
+          Label("切换官方播放器", systemImage: "play.rectangle")
+        }
+      }
       Button { model.diagnosticsOpen = true } label: {
         Label("线路诊断", systemImage: "stethoscope")
       }

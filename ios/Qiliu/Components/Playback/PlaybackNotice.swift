@@ -41,11 +41,29 @@ struct PlaybackNotice: View {
           .lineLimit(2)
           .frame(maxWidth: 280)
 
+        if !model.failed, let source = model.current, let official = TVCCTVOfficialChannel.forSource(source) {
+          Button {
+            model.openOfficialTV(official)
+          } label: {
+            Label("切换官方播放器", systemImage: "play.rectangle")
+              .font(.system(size: compact ? 12 : 14, weight: .semibold))
+          }
+          .buttonStyle(.borderedProminent)
+          .accessibilityIdentifier("switchCCTVOfficial")
+        }
+
         if model.failed, let source = model.current {
           HStack(spacing: 10) {
-            Button("立即重试") { model.play(source) }
-              .buttonStyle(.borderedProminent)
-              .foregroundStyle(palette.onAccent)
+            if let official = TVCCTVOfficialChannel.forSource(source) {
+              Button("官方播放器") { model.openOfficialTV(official) }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(palette.onAccent)
+                .accessibilityIdentifier("switchCCTVOfficial")
+            } else {
+              Button("立即重试") { model.play(source) }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(palette.onAccent)
+            }
             Button("线路诊断") { model.diagnosticsOpen = true }
               .buttonStyle(.bordered)
               .accessibilityIdentifier("lineDiagnosis")

@@ -12,10 +12,21 @@ enum TVPublicSources {
     ], country: "JP", categories: ["news"], languages: ["eng"], aliases: ["NHK 国际", "NHK国际台", "NHKワールド"]),
     Source(title: "Shop Channel", id: "iptv:ShopChannel.jp", lines: [
       URL(string: "https://stream3.shopch.jp/HLS/master.m3u8")!
-    ], country: "JP", categories: ["shop"], languages: ["jpn"], aliases: ["ショップチャンネル"])
+    ], country: "JP", categories: ["shop"], languages: ["jpn"], aliases: ["ショップチャンネル"]),
+    Source(title: "CGTN 英语新闻", id: "iptv:CGTN.cn", lines: [
+      URL(string: "https://news.cgtn.com/resource/live/english/cgtn-news.m3u8")!,
+      URL(string: "https://english-livebkali.cgtn.com/live/encgtn_0.m3u8")!
+    ], country: "CN", categories: ["news"], languages: ["eng"], aliases: ["CGTN", "中国环球电视网", "英语新闻"])
   ]
 
   static func preferred(_ source: Source) -> Source {
+    // Old catalog bookmarks may store a stale mirror instead of the
+    // corresponding broadcaster route. Use the exact channel identity,
+    // not a title match; manual custom entries remain untouched.
+    if let channel = TVCCTVOfficialChannel.forSource(source), channel != .cctv4,
+      let canonical = Source.tv.first(where: { TVCCTVOfficialChannel.forSource($0) == channel }) {
+      return canonical
+    }
     guard let official = channels.first(where: { $0.id == source.id }) else { return source }
     var enriched = official
     enriched.avatar = source.avatar ?? official.avatar
