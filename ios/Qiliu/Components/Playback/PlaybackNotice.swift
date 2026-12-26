@@ -18,15 +18,15 @@ struct PlaybackNotice: View {
         endRadius: compact ? 140 : 240
       )
 
-      VStack(spacing: compact ? 8 : 12) {
+      VStack(spacing: compact ? 6 : 12) {
         ZStack {
           OrbitalRing(
             active: !model.failed && !reduced,
             color: model.failed ? palette.danger.opacity(0.45) : palette.accent
           )
-          .frame(width: compact ? 52 : 68, height: compact ? 52 : 68)
+          .frame(width: compact ? (model.failed ? 36 : 52) : 68, height: compact ? (model.failed ? 36 : 52) : 68)
           if let current = model.current {
-            SourceAvatar(source: current, size: compact ? 40 : 52)
+            SourceAvatar(source: current, size: compact ? (model.failed ? 26 : 40) : 52)
           }
         }
 
@@ -46,6 +46,9 @@ struct PlaybackNotice: View {
             Button("立即重试") { model.play(source) }
               .buttonStyle(.borderedProminent)
               .foregroundStyle(palette.onAccent)
+            Button("线路诊断") { model.diagnosticsOpen = true }
+              .buttonStyle(.bordered)
+              .accessibilityIdentifier("lineDiagnosis")
             if let onBrowse {
               Button("看别的", action: onBrowse)
                 .buttonStyle(.bordered)
@@ -54,14 +57,14 @@ struct PlaybackNotice: View {
           .padding(.top, 2)
         }
       }
-      .padding(16)
+      .padding(compact ? 8 : 16)
     }
   }
 
   /// 把播放器和网络层的英文错误换成一句能看懂的话；认不出的原样显示。
   static func humanize(_ raw: String) -> String {
     if raw.contains("status 403") || raw.localizedCaseInsensitiveContains("forbidden") {
-      return "该频道暂时拒绝访问，可能需要地区或权限"
+      return "服务器拒绝访问，具体原因请查看线路诊断"
     }
     if raw.contains("status 404") || raw.localizedCaseInsensitiveContains("not found") {
       return "未找到可用播放流，频道可能已失效"

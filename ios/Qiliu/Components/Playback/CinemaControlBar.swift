@@ -39,6 +39,9 @@ struct CinemaControlBar: View {
           highlighted: statsOpen, action: actions.toggleStats)
       }
       ControlIconButton(
+        systemName: "stethoscope", label: "线路诊断",
+        iconSize: 15, action: { model.diagnosticsOpen = true })
+      ControlIconButton(
         systemName: "arrow.clockwise", label: "重连",
         iconSize: 15, weight: .medium, action: actions.reconnect)
       if let onExitFullscreen {

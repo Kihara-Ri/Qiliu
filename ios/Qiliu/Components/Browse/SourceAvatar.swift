@@ -5,6 +5,8 @@ struct SourceAvatar: View {
   @Environment(\.qiliuPalette) var palette
   let source: Source
   let size: CGFloat
+  @State private var televisionImage: UIImage?
+  @State private var loadedLogoURL: URL?
 
   var body: some View {
     let tv = source.isTelevision
@@ -12,7 +14,14 @@ struct SourceAvatar: View {
     ZStack {
       RoundedRectangle(cornerRadius: corner)
         .fill(tv ? palette.fill : palette.fillStrong)
-      if let url = source.avatar {
+      if tv {
+        if let televisionImage {
+          Image(uiImage: televisionImage)
+            .resizable().scaledToFit().padding(size * 0.10)
+        } else {
+          fallback(tv: true)
+        }
+      } else if let url = source.avatar {
         AsyncImage(url: url) { phase in
           switch phase {
           case .success(let image):
@@ -30,6 +39,26 @@ struct SourceAvatar: View {
       }
     }
     .frame(width: size, height: size)
+    .task(id: source.id + (source.avatar?.absoluteString ?? "")) {
+      guard tv else { return }
+      #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-uiTest"),
+          ProcessInfo.processInfo.arguments.contains("-tvDiagnosticsFixture") { return }
+      #endif
+      let channel = ChannelLogoSelection.catalogID(source.id)
+      var url = source.avatar ?? channel.flatMap { ChannelLogoSelection.builtin[$0] }
+      if url == nil, let channel { url = await ChannelLogoIndex.shared.logos()[channel] }
+      if let url, !Task.isCancelled {
+        if loadedLogoURL == url, televisionImage != nil { return }
+        televisionImage = nil
+        loadedLogoURL = url
+        let image = await ChannelLogoImageStore.shared.image(url)
+        if !Task.isCancelled { televisionImage = image }
+      } else if !Task.isCancelled {
+        televisionImage = nil
+        loadedLogoURL = nil
+      }
+    }
     .clipShape(RoundedRectangle(cornerRadius: corner))
     .overlay(
       RoundedRectangle(cornerRadius: corner)
@@ -40,9 +69,14 @@ struct SourceAvatar: View {
   @ViewBuilder
   private func fallback(tv: Bool) -> some View {
     if tv {
-      Image(systemName: "tv")
-        .font(.system(size: size * 0.42))
-        .foregroundStyle(.secondary)
+      VStack(spacing: 1) {
+        Image(systemName: "tv")
+          .font(.system(size: size * 0.38))
+        if let region = source.country, size >= 34 {
+          Text(region).font(.system(size: 8, weight: .medium, design: .monospaced))
+        }
+      }
+      .foregroundStyle(.secondary)
     } else {
       Text(String(source.displayTitle.prefix(1)))
         .font(.system(size: size * 0.4, weight: .semibold))

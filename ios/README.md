@@ -76,6 +76,13 @@ Shared/
 
 规则：颜色只表达含义。界面代码不再直接写 `Color.white.opacity(...)`、`.black`、`.orange` 或 `.red`；视频本身和遮罩用的纯黑除外。应用固定深色外观。
 
+## 电视台标、官方观看与线路诊断
+
+- IPTV 台标来自 iptv-org 独立的 `logos.json`（只选择在用的 HTTPS 栅格图，频道主台标优先于分台；没有可用图时保留中性占位）。CCTV-1／13 也有目录中确认的台标。台标索引在本机缓存 24 小时，图片按约 192px 降采样、内存去重；台标加载失败不影响频道列表。
+- 日本快捷筛选包含独立的官方网页／播放器入口：电视东京、TVer 民放五系列、TOKYO MX、ウェザーニュース LiVE、NHK WORLD-JAPAN 官方国际版 App。官方页面遵循原有节目时段、登录和地区权限；不伪装成原生 HLS。社区 IPTV 目录中的条目只有静态格式筛选，不证明线路授权、可访问或可播。
+- 播放失败时使用「线路诊断」，查看 AVFoundation 的逐线路实际结果；播放时钟、真实解码帧、HTTP 错误、授权、解码、超时及未知原因分开显示。HTTP 403 不自动归因为地区限制。手动「检查线路清单」最多读取前 5 条明确 HTTPS .m3u8 的有限文本；不读取媒体分片、密钥或许可证。检查结果只说明清单是否可读及声明的编码／保护信号。
+- 测试通过纯合成 manifest / NSError / logo 记录，无媒体请求：`swiftc ios/Qiliu/Model/ChannelLogos.swift ios/Qiliu/Model/PlaybackDiagnosis.swift ios/Tests/TVLineDiagnosisTests.swift -o /tmp/qiliu-tv-tests && /tmp/qiliu-tv-tests`。`ViewerTests.testTVDiagnosticsAndOfficialJapanEntrance` 使用合成失败数据，不打开任何直播或外部页面。
+
 ## 播放实现
 
 平台统一返回房间、画质及线路，由同一 AVPlayer 串行播放。每次解析最多轮询五条线路，通常在耗尽后重新解析一次，虎牙已起播后中断则优先重新解析，短期最多四次。网络接口及返回的授权档位可能变化。平台可能只提供单线、限制访问或提供不兼容的编码。

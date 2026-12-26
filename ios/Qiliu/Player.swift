@@ -8,6 +8,11 @@ final class Playback: ObservableObject {
   @Published private(set) var message = ""
   @Published private(set) var failed = false
   @Published private(set) var lines = [URL]()
+  @Published private(set) var lineDiagnostics = [LineDiagnosis]()
+  @Published private(set) var manifestDiagnostics = [LineDiagnosis]()
+  @Published private(set) var resolutionDiagnostic: PlaybackDiagnosis?
+  @Published private(set) var probingManifests = false
+  @Published var diagnosticsOpen = false
   @Published private(set) var index = 0
   @Published var isPaused = false
   @Published private(set) var favorites: [Source]
@@ -34,6 +39,7 @@ final class Playback: ObservableObject {
   @Published var resume: Bool { didSet { defaults.set(resume, forKey: "resume") } }
   private let defaults: UserDefaults
   private var session: Task<Void, Never>?
+  private var manifestTask: Task<Void, Never>?
   private var audioObservers: [NSObjectProtocol] = []
 
   init() {
@@ -72,6 +78,14 @@ final class Playback: ObservableObject {
         Source(title: "测试主播 B", id: "https://live.bilibili.com/10000000002")
       ]
       statuses = Dictionary(uniqueKeysWithValues: favorites.map { ($0.id, "未开播") })
+      return
+    }
+    if args.contains("-uiTest"), args.contains("-tvDiagnosticsFixture") {
+      current = Source(title: "诊断测试频道", id: "iptv:Fixture.jp",
+        lines: [URL(string: "https://example.invalid/fixture.m3u8")!], country: "JP")
+      failed = true
+      message = "HTTP 403"
+      lineDiagnostics = [LineDiagnosis(line: 1, host: "example.invalid", result: .http(403))]
       return
     }
     if args.contains("-uiTest"), args.contains("-audit") {
@@ -219,6 +233,12 @@ final class Playback: ObservableObject {
 
   func play(_ source: Source, start: Int = 0, quality: String? = nil) {
     let wanted = quality ?? (source.id == current?.id ? selected : "")
+    manifestTask?.cancel()
+    probingManifests = false
+    manifestDiagnostics = []
+    lineDiagnostics = []
+    resolutionDiagnostic = nil
+    diagnosticsOpen = false
     options = []
     selected = ""
     notice = ""
@@ -276,9 +296,70 @@ final class Playback: ObservableObject {
       } catch {
         guard !Task.isCancelled else { return }
         player.replaceCurrentItem(with: nil)
-        message = error.localizedDescription
+        if let report = lineDiagnostics.last, !report.result.isPositive,
+          report.result != .connecting {
+          message = report.result.title
+        } else {
+          let diagnostic: PlaybackDiagnosis
+          if let issue = error as? Issue {
+            let raw = issue.localizedDescription
+            if let range = raw.range(of: "HTTP "), let status = Int(raw[range.upperBound...].prefix(while: \.isNumber)),
+              (400...599).contains(status) {
+              diagnostic = .http(status)
+            } else {
+              diagnostic = .unavailable(raw)
+            }
+          } else {
+            diagnostic = PlaybackDiagnosis.classify(error: error)
+          }
+          resolutionDiagnostic = diagnostic
+          message = diagnostic.title
+        }
         failed = true
         syncPresence()
+      }
+    }
+  }
+
+  private func beginLine(_ url: URL) -> UUID {
+    let report = LineDiagnosis(line: index + 1, host: url.host ?? "未知来源", result: .connecting)
+    lineDiagnostics.append(report)
+    if lineDiagnostics.count > 24 { lineDiagnostics.removeFirst(lineDiagnostics.count - 24) }
+    return report.id
+  }
+
+  private func updateLine(_ id: UUID, _ evidence: PlaybackDiagnosis, frame: Bool? = nil) {
+    guard let index = lineDiagnostics.firstIndex(where: { $0.id == id }) else { return }
+    lineDiagnostics[index].result = evidence
+    if let frame { lineDiagnostics[index].observedFrame = frame }
+  }
+
+  func inspectManifests() {
+    guard let source = current, !probingManifests else { return }
+    let candidates = Array((lines.isEmpty ? source.lines : lines).prefix(5).enumerated())
+    guard !candidates.isEmpty else { return }
+    manifestTask?.cancel()
+    manifestDiagnostics = []
+    probingManifests = true
+    manifestTask = Task {
+      defer {
+        if !Task.isCancelled && current?.id == source.id { probingManifests = false }
+      }
+      await withTaskGroup(of: LineDiagnosis.self) { group in
+        for (offset, url) in candidates {
+          group.addTask {
+            LineDiagnosis(line: offset + 1, host: url.host ?? "未知来源",
+              result: await ManifestDiagnosticProbe.inspect(url))
+          }
+        }
+        for await report in group {
+          guard !Task.isCancelled, current?.id == source.id else {
+            group.cancelAll()
+            continue
+          }
+          manifestDiagnostics.append(report)
+          manifestDiagnostics.sort { $0.line < $1.line }
+        }
       }
     }
   }
@@ -305,16 +386,26 @@ final class Playback: ObservableObject {
     -> Bool
   {
     try Task.checkCancellation()
+    let reportID = beginLine(url)
     if isHuya { item.preferredForwardBufferDuration = 5 }
     // An audio clock alone must not mark a Huya video session as successful.
     var startupProbe: AVPlayerItemVideoOutput? =
       isHuya ? AVPlayerItemVideoOutput(pixelBufferAttributes: nil) : nil
     if let startupProbe { item.add(startupProbe) }
+    // Unlike a running playback clock, output of a decoded pixel buffer is
+    // positive evidence that the video path is functioning at that instant.
+    var frameProbe: AVPlayerItemVideoOutput? =
+      source.isTelevision && !isHuya ? AVPlayerItemVideoOutput(pixelBufferAttributes: nil) : nil
+    if let frameProbe { item.add(frameProbe) }
+    var observedFrame = false
+    var outcome: PlaybackDiagnosis?
     var health: VideoHealth? = source.id.hasPrefix("https://tv.cctv.com/") ? VideoHealth() : nil
     if let health { item.add(health.output) }
     // A live HLS item can remain readyToPlay after AVFoundation ends it.
     // An explicit user pause does not send either end notification.
     var ended = false
+    var failedEnd = false
+    var endError: Error?
     let endWatcher = Task {
       for await _ in NotificationCenter.default.notifications(
         named: AVPlayerItem.didPlayToEndTimeNotification, object: item)
@@ -324,10 +415,11 @@ final class Playback: ObservableObject {
       }
     }
     let errorWatcher = Task {
-      for await _ in NotificationCenter.default.notifications(
+      for await note in NotificationCenter.default.notifications(
         named: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
       {
-        ended = true
+        failedEnd = true
+        endError = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
         break
       }
     }
@@ -373,9 +465,20 @@ final class Playback: ObservableObject {
         let text = stats.joined(separator: "\n")
         if details != text { details = text }
       }
-      if item.status == .failed || (ended && isHuya) { break }
+      if item.status == .failed || failedEnd {
+        let status = item.errorLog()?.events.last(where: { (400...599).contains($0.errorStatusCode) })?.errorStatusCode
+        outcome = PlaybackDiagnosis.classify(error: item.error ?? endError, httpStatus: status)
+        break
+      }
+      if ended && (isHuya || (source.isTelevision && item.duration.isIndefinite)) {
+        outcome = .ended
+        break
+      }
       if isHuya && started && player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
-        if let since = waitingSince, Date().timeIntervalSince(since) > 5 { break }
+        if let since = waitingSince, Date().timeIntervalSince(since) > 5 {
+          outcome = .stalled
+          break
+        }
         if waitingSince == nil { waitingSince = Date() }
       } else {
         waitingSince = nil
@@ -392,13 +495,23 @@ final class Playback: ObservableObject {
         {
           item.remove(probe)
           startupProbe = nil
+          observedFrame = true
+          updateLine(reportID, .videoDecoded, frame: true)
         } else {
           stalled += 1
           continue
         }
       }
+      if let probe = frameProbe, probe.hasNewPixelBuffer(forItemTime: position),
+        probe.copyPixelBuffer(forItemTime: position, itemTimeForDisplay: nil) != nil {
+        observedFrame = true
+        updateLine(reportID, .videoDecoded, frame: true)
+        item.remove(probe)
+        frameProbe = nil
+      }
       if health?.looksCorrupted(position) == true {
-        throw Issue("央视线路持续花屏，当前网络下无法正常播放")
+        outcome = .corrupt
+        break
       }
       if let probe = health, probe.finished {
         item.remove(probe.output)
@@ -410,6 +523,7 @@ final class Playback: ObservableObject {
       {
         if !started {
           started = true
+          if !observedFrame { updateLine(reportID, .clockAdvanced) }
           defaults.set(try? JSONEncoder().encode(source), forKey: "last")
           message = ""
           syncPresence()
@@ -423,6 +537,11 @@ final class Playback: ObservableObject {
         stalled += 1
       }
     }
+    let status = started && item.error == nil && endError == nil ? nil
+      : item.errorLog()?.events.last(where: { (400...599).contains($0.errorStatusCode) })?.errorStatusCode
+    let finalOutcome = outcome ?? PlaybackDiagnosis.classify(
+      error: item.error ?? endError, httpStatus: status, fallback: started ? .stalled : .timeout)
+    updateLine(reportID, finalOutcome, frame: observedFrame)
     player.replaceCurrentItem(with: nil)
     return started
   }

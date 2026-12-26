@@ -72,7 +72,9 @@ struct Source: Codable, Identifiable, Equatable {
         URL(
           string:
             "https://ldncctvwbcdtxy.liveplay.myqcloud.com/ldncctvwbcd/cdrmld\(slug)_1/index.m3u8")!
-      ])
+      ],
+      avatar: ChannelLogoSelection.builtin[slug == "cctv1" ? "CCTV1.cn" : "CCTV13.cn"],
+      country: "CN", categories: [slug == "cctv1" ? "general" : "news"], languages: ["zho"])
   }
 }
 

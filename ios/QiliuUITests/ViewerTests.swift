@@ -84,4 +84,40 @@ final class ViewerTests: XCTestCase {
     XCTAssertEqual(count.value as? String, "0 位")
   }
 
+  @MainActor func testTVDiagnosticsAndOfficialJapanEntrance() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-tvDiagnosticsFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let diagnostics = app.buttons["lineDiagnosis"]
+    XCTAssertTrue(diagnostics.waitForExistence(timeout: 12))
+    XCTAssertTrue(diagnostics.isHittable)
+    diagnostics.tap()
+    XCTAssertTrue(app.navigationBars["线路诊断"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["HTTP 403"].exists)
+    XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "仅凭 403 无法判断")).firstMatch.exists)
+    XCTAssertTrue(app.buttons["probeManifests"].exists)
+    let sheet = XCTAttachment(screenshot: app.screenshot())
+    sheet.name = "诊断详情"
+    sheet.lifetime = .keepAlways
+    add(sheet)
+    app.buttons["完成"].tap()
+
+    let tv = app.segmentedControls.firstMatch.buttons["电视"]
+    XCTAssertTrue(tv.waitForExistence(timeout: 4))
+    tv.tap()
+    let japan = app.buttons["japanCountryFilter"]
+    XCTAssertTrue(japan.waitForExistence(timeout: 4))
+    japan.tap()
+    XCTAssertTrue(app.buttons["japanOfficialDisclosure"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.staticTexts["テレビ東京"].waitForExistence(timeout: 4))
+    XCTAssertTrue(app.staticTexts["TVer 民放五大台"].exists)
+    let official = XCTAttachment(screenshot: app.screenshot())
+    official.name = "日本频道官方入口"
+    official.lifetime = .keepAlways
+    add(official)
+    XCTAssertFalse(app.buttons["CCTV-1 综合"].exists)
+    // No external page or media is opened by this test.
+  }
+
 }

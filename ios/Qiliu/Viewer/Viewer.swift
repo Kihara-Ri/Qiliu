@@ -138,6 +138,11 @@ struct Viewer: View {
         )
         .preferredColorScheme(.dark)
       }
+      .sheet(isPresented: $model.diagnosticsOpen) {
+        PlaybackDiagnosticsSheet()
+          .preferredColorScheme(.dark)
+          .environment(\.qiliuPalette, palette)
+      }
       .background {
         if !editing {
           Group {
