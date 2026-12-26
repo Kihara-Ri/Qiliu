@@ -336,7 +336,7 @@ struct TVChannelList: View {
 
   private func row(_ source: Source) -> some View {
     SourceRow(source: source,
-      status: TVViewingHistory.hasPlayed(source, in: recent) ? (source.id.hasPrefix("https://tv.cctv.com/") ? "曾检测到视频帧" : "曾成功播放") : "线路待验证",
+      status: TVViewingHistory.hasPlayed(source, in: recent) ? "曾检测到视频帧" : "线路待验证",
       category: source.country.map(TVDirectoryCatalog.regionName) ?? "", compact: true) {
       onPlay(source)
     }

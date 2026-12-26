@@ -29,7 +29,8 @@ final class NativeVLCDriver {
   let surface = UIView(frame: .zero)
   private(set) var activeID: UUID?
   #if canImport(MobileVLCKit)
-  private lazy var player = VLCMediaPlayer(options: ["--avcodec-hw=none"])
+  // Allow VideoLAN to pick the supported hardware decoder; do not force every stream through the CPU.
+  private lazy var player = VLCMediaPlayer(options: ["--avcodec-hw=any"])
   private var pendingSnapshot: URL?
   private var snapshotRequestedAt = Date.distantPast
   private var lastSnapshotRequest = Date.distantPast
@@ -79,12 +80,17 @@ final class NativeVLCDriver {
       try? FileManager.default.removeItem(at: url)
       pendingSnapshot = nil
     }
-    guard advancing, now.timeIntervalSince(lastSnapshotRequest) >= 1.8 else { return nil }
+    guard advancing, player.hasVideoOut, player.videoSize.width > 0,
+      player.videoSize.height > 0, now.timeIntervalSince(lastSnapshotRequest) >= 1.8
+    else { return nil }
     let url = FileManager.default.temporaryDirectory.appending(path: "qiliu-frame-\(UUID().uuidString).png")
     pendingSnapshot = url
     snapshotRequestedAt = now
     lastSnapshotRequest = now
-    player.saveVideoSnapshot(at: url.path, withWidth: 64, andHeight: 0)
+    if !QiliuTryVideoSnapshot(player, url.path, 64, 0) {
+      pendingSnapshot = nil
+      try? FileManager.default.removeItem(at: url)
+    }
     #endif
     return nil
   }

@@ -29,6 +29,33 @@ import Foundation
     expect(!decodedOnly.observedPicture, "Decoded blocks without display are insufficient")
     decodedOnly.observe(decoded: 12, displayed: 3, hasOutput: true, advancing: true, interval: 0.4)
     expect(decodedOnly.observedPicture, "VLC reported displayed picture")
+    // A counter that once displayed a picture cannot prove continuous output.
+    var frozen = TVCompatibilityEvidence()
+    frozen.observe(decoded: 60, displayed: 60, hasOutput: true, advancing: true, interval: 0.4)
+    for _ in 0..<31 {
+      frozen.observe(decoded: 60, displayed: 60, hasOutput: true, advancing: true, interval: 0.4)
+    }
+    expect(frozen.missingPicture, "Audio advances but video counter freezes")
+    var steady = TVCompatibilityEvidence()
+    for i in 1...100 {
+      steady.observe(decoded: i*12, displayed: i*12, hasOutput: true, advancing: true, interval: 0.4)
+    }
+    expect(steady.observedPicture && !steady.missingPicture, "Continuous pictures never false stall")
+    expect(TVEngineFallbackPolicy.prefersCompatibility(explicit: nil) == false, "Automatic fallback must not persist across retry")
+    expect(TVEngineFallbackPolicy.prefersCompatibility(explicit: true), "Explicit selection still supported")
+    expect(!TVEngineFallbackPolicy.canAutomaticallyRetry(explicit: false, result: .videoMissing), "Explicit native selection respected")
+    expect(!TVEngineFallbackPolicy.canAutomaticallyRetry(explicit: nil, result: .videoMissing), "Audio only: try another native route rather than VLC")
+    expect(!TVEngineFallbackPolicy.canAutomaticallyRetry(explicit: nil, result: .corrupt), "Corrupt source: next native variant rather than costly VLC")
+    expect(TVEngineFallbackPolicy.canAutomaticallyRetry(explicit: nil, result: .codec("decode")), "Confirmed codec error permits compatibility")
+
+    var startup = TVNativePictureEvidence()
+    for i in 0..<10 { startup.observe(.corrupt, at: Double(i)*0.4) }
+    expect(!startup.failed && !startup.validPicture, "Do not abandon a four-second HLS segment before next keyframe")
+    for i in 10..<33 { startup.observe(.normal, at: Double(i)*0.4) }
+    expect(startup.validPicture && !startup.failed, "Transient corruption followed by sustained genuine picture")
+    var persistent = TVNativePictureEvidence()
+    for i in 0..<23 { persistent.observe(.corrupt, at: Double(i)*0.4) }
+    expect(persistent.failed && !persistent.validPicture, "Corruption beyond two four-second segments is rejected")
     let gray: [UInt8] = Array(repeating: [UInt8](arrayLiteral: 128, 128, 128, 255), count: 256).flatMap { $0 }
     expect(TVFrameTone.classify(rgba: gray) == .neutralGray, "Uniform middle gray detected")
     var varied = gray

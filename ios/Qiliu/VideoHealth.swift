@@ -6,17 +6,13 @@ struct VideoHealth {
   let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
     kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
   ])
-  private var suspicious = 0
-  private var checked = 0
-  private var blackSamples = 0
-  private var uniformGraySamples = 0
-  private var normalSamples = 0
-  var validPicture: Bool { finished && normalSamples >= 18 && !persistentBlack }
-  var persistentBlack: Bool { blackSamples >= 20 }
-  var finished: Bool { checked >= 24 }
+  private var evidence = TVNativePictureEvidence()
+  var validPicture: Bool { evidence.validPicture }
+  var persistentBlack: Bool { evidence.persistentBlack }
+  var finished: Bool { evidence.finished }
 
   mutating func looksCorrupted(_ time: CMTime) -> Bool {
-    guard checked < 24, output.hasNewPixelBuffer(forItemTime: time),
+    guard !finished, output.hasNewPixelBuffer(forItemTime: time),
       let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil),
       CVPixelBufferGetPlaneCount(buffer) == 2,
       CVPixelBufferLockBaseAddress(buffer, .readOnly) == kCVReturnSuccess
@@ -40,12 +36,10 @@ struct VideoHealth {
         if y <= 3 && abs(v - 128) > 15 { top += 1 }
       }
     }
-    checked += 1
-    blackSamples = dark >= 220 ? blackSamples + 1 : 0
-    suspicious = bottom >= 122 && top >= 6 ? suspicious + 1 : 0
     let gray = lo >= 90 && hi <= 170 && hi-lo <= 12
-    uniformGraySamples = gray ? uniformGraySamples + 1 : 0
-    if !gray && suspicious == 0 && dark < 220 { normalSamples += 1 }
-    return suspicious >= 4 || uniformGraySamples >= 10
+    let corrupt = bottom >= 122 && top >= 6
+    let tone: TVNativePictureEvidence.Tone = dark >= 220 ? .black : (gray || corrupt ? .corrupt : .normal)
+    evidence.observe(tone, at: time.seconds)
+    return evidence.failed && !evidence.persistentBlack
   }
 }

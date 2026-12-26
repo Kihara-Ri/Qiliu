@@ -23,6 +23,10 @@ struct CCTVPlaybackPolicyTests {
     precondition(CCTVPlaybackPolicy.order(variants, requested: "").map(\.height) == [720,480,1080])
     precondition(CCTVPlaybackPolicy.order(variants, requested: "cctv-1080").map(\.height) == [1080,720,480])
     precondition(CCTVPlaybackPolicy.order(variants, requested: "cctv-480").map(\.height) == [480,720,1080])
+    let tested360 = CCTVPlaybackVariant(id: "cctv-360", height: 360, url: URL(string: "https://ldncctvwbcdtxy.liveplay.myqcloud.com/ldncctvwbcd/fixture360.m3u8")!)
+    precondition(CCTVPlaybackPolicy.order(variants + [tested360], requested: "").first?.height == 360)
+    precondition(CCTVPlaybackPolicy.order(variants + [tested360], requested: "cctv-720").first?.height == 720)
+
     precondition(CCTVPlaybackPolicy.variants("#EXTM3U\n#EXTINF:2,\n1.ts", master: master).isEmpty)
     precondition(CCTVPlaybackPolicy.variants(fixture, master: URL(string: "https://other.example/index.m3u8")!).isEmpty)
     var evidence = VideoStartupEvidence()
@@ -34,6 +38,6 @@ struct CCTVPlaybackPolicyTests {
     precondition(!evidence.ready && evidence.missingVideo)
     evidence.observe(frame: true, advancing: true, interval: 0.4)
     precondition(evidence.ready && !evidence.missingVideo)
-    print("10 CCTV variant and video-startup contracts passed")
+    print("12 CCTV variant and video-startup contracts passed")
   }
 }

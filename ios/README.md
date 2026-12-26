@@ -90,7 +90,7 @@ Shared/
   /tmp/qiliu-tv-directory-tests
   ```
 
-- 日本地区与其他地区一致，只显示带媒体线路的频道和用户添加的自定义源，不显示外部官网。NHK WORLD-JAPAN 与 Shop Channel 优先使用已检查可读的发布方域名清单，不以非官方镜像代替；实际可播仍以设备为准。テレ朝NEWS24 使用 YouTube 公开嵌入接口在应用内播放并保留其控制、广告、权限与来源信息。TVer／ABEMA 没有已核实可用的公开播放接口，不创建虚假的频道条目。CGTN 英语新闻使用两条可读的 CGTN 域名清单。CCTV-1/13 在原生播放器中尝试实际媒体线路，符合条件时可切换兼容内核；不再提供央视移动网页播放器或仅网页入口。社区 IPTV 目录中的条目只有静态格式筛选，不证明线路授权、可访问或可播；「曾成功播放」只表示本机曾观察到实际解码帧，不是当前可用保证。央视历史记录显示「曾检测到视频帧」，不会把旧的灰屏误作已验证画面。
+- 日本地区与其他地区一致，只显示带媒体线路的频道和用户添加的自定义源，不显示外部官网。NHK WORLD-JAPAN 与 Shop Channel 优先使用已检查可读的发布方域名清单，不以非官方镜像代替；实际可播仍以设备为准。テレ朝NEWS24 使用 YouTube 公开嵌入接口在应用内播放并保留其控制、广告、权限与来源信息。TVer／ABEMA 没有已核实可用的公开播放接口，不创建虚假的频道条目。CGTN 英语新闻使用两条可读的 CGTN 域名清单。CCTV-1/13 在原生播放器中尝试实际媒体线路，符合条件时可切换兼容内核；不再提供央视移动网页播放器或仅网页入口。社区 IPTV 目录中的条目只有静态格式筛选，不证明线路授权、可访问或可播；「曾检测到视频帧」只表示本机曾观察到实际解码帧，不是当前可用保证。，不会把旧的灰屏误作已验证画面。
 - 播放失败时使用「线路诊断」，查看 AVFoundation 的逐线路实际结果；电视台起播必须观察到真实解码帧；播放时钟、真实解码帧、HTTP 错误、授权、解码、超时及未知原因分开显示。HTTP 403 不自动归因为地区限制。手动「检查线路清单」最多读取前 5 条明确 HTTPS .m3u8 的有限文本；不读取媒体分片、密钥或许可证。检查结果只说明清单是否可读及声明的编码／保护信号。
 - 测试通过纯合成 manifest / NSError / logo 记录，无媒体请求：`swiftc ios/Qiliu/Model/ChannelLogos.swift ios/Qiliu/Model/PlaybackDiagnosis.swift ios/Tests/TVLineDiagnosisTests.swift -o /tmp/qiliu-tv-tests && /tmp/qiliu-tv-tests`。`ViewerTests.testTVDiagnosticsAndNativeJapanChannels` 使用合成失败数据，不打开任何直播或外部页面。
 
@@ -138,7 +138,7 @@ swiftc ios/Qiliu/Model/{PlaybackDiagnosis,TVPlaybackEngine,TVRouteCatalog}.swift
 
 ### 央视视频启动验证
 
-央视现有官方 CDN master 明确公布视频清晰度时，栖流优先尝试 720p（无该档则按公布档位选择），并在画面未出现时依次尝试其余已公布档位。若播放时钟持续推进约 12 秒却没有视频帧，则记录「未观察到视频画面」并尝试下一档；画质列表与诊断显示实际连接的档位。这不证明故障就是地区限制或解码问题，不修改地域、登录或授权。各档 HLS 文本可读也不等于可播。
+央视现有官方 CDN master 明确公布视频清晰度时，栖流优先尝试实测通过的 360p（无该档则优先 720p；用户可显式选择其他已公布档位），并在画面未出现时依次尝试其余已公布档位。若播放时钟持续推进约 12 秒却没有视频帧，则记录「未观察到视频画面」并尝试下一档；画质列表与诊断显示实际连接的档位。这不证明故障就是地区限制或解码问题，不修改地域、登录或授权。各档 HLS 文本可读也不等于可播。
 
 `swiftc ios/Qiliu/Model/CCTVPlaybackPolicy.swift ios/Tests/CCTVPlaybackPolicyTests.swift -o /tmp/qiliu-cctv-tests && /tmp/qiliu-cctv-tests` 可测试显式画质清单和帧启动策略；测试不下载节目内容。
 
@@ -148,7 +148,7 @@ swiftc ios/Qiliu/Model/{PlaybackDiagnosis,TVPlaybackEngine,TVRouteCatalog}.swift
 栖流保留 AVPlayer 为默认内核，使用 VideoLAN **MobileVLCKit 3.7.5** 作为额外的原生兼容内核。参考 [VLCKit API](https://github.com/videolan/vlckit) 和 [KSPlayer 的双内核架构](https://github.com/kingslay/KSPlayer)，由本项目独立实现播放控制、线路检查、真实视频输出计数与诊断。没有复制 CCTVfreeBox 或 ysp-tv 的应用代码、逆向逻辑或保护机制处理。
 
 1. 在 Mac 上运行 `ios/setup-compatibility.sh`。脚本从 VideoLAN 官网取得固定版本二进制并校验 CocoaPods Specs 发布的 SHA-256，解包到被 Git 忽略的 `ios/Dependencies/`。
-2. 用原有 Xcode 工程构建。已启用内核时，电视频道播放失败会尝试同一条已核实无保护声明的 HTTPS HLS 路线；可从更多选项切换内核。没有安装 SDK 的构建仍正常编译，不显示兼容功能。
-3. 仅用播放清单文本做检查；HTTP 权限错误、地区限制、保护/加密声明及未确认清单不会触发兼容内核。VLC 通过公开的解码/显示计数和视频输出证据确认成功，不把音频时钟当视频。兼容模式使用 VLC 软件解码，不支持系统画中画。央视兼容模式对用户正在观看的已解码画面进行小尺寸、本机临时色彩采样；只保留灰屏判定，立即移除采样图片，不下载或传输画面。多次持续均匀灰屏或大面积灰色纵向块状画面则尝试下一条已公布且通过检查的线路。单帧灰色不视为失败；至少两次正常色彩采样才记录央视兼容播放历史。
+2. 用原有 Xcode 工程构建。已启用内核时，仅在确认解码或显示层错误时自动尝试同一条已核实无保护声明的 HTTPS HLS 路线；有声无画面或异常画面优先尝试其他原生线路；可从更多选项切换内核。没有安装 SDK 的构建仍正常编译，不显示兼容功能。
+3. 仅用播放清单文本做检查；HTTP 权限错误、地区限制、保护/加密声明及未确认清单不会触发兼容内核。VLC 通过公开的解码/显示计数和视频输出证据确认成功，不把音频时钟当视频。兼容模式优先使用 VLC 自动硬件解码选择（支持情况由设备和编码决定），不支持系统画中画。每条新线路仍先使用原生内核；用户显式切回原生内核时不再自动改用 VLC。央视兼容模式仅在启动验收时对用户正在观看的已解码画面进行小尺寸、本机临时色彩采样；只保留灰屏判定，立即移除采样图片，不下载或传输画面。多次持续均匀灰屏或大面积灰色纵向块状画面则尝试下一条已公布且通过检查的线路。单帧灰色不视为失败；至少两次正常色彩采样才记录央视兼容播放历史；无法证明有效图像不标记成功。VLC 取样异常由 Objective-C 防护层捕获，音频持续推进但视频计数停滞时重新选线。
 4. 测试纯模型：`swiftc ios/Qiliu/Model/{PlaybackDiagnosis,TVPlaybackEngine}.swift ios/Tests/TVEngineFallbackTests.swift -o /tmp/qiliu-vlc-tests && /tmp/qiliu-vlc-tests`。调试版可用明确传入的自制无版权合成样本，测试时不访问节目信号。
 5. 正式发行包含 VLC 时，应遵守 VideoLAN 的 LGPL-2.1-or-later 及其依赖许可证、提供对应源代码和适用的重新链接方式，随包带许可证告知；详见项目 `THIRD_PARTY_NOTICES.md`。不要把二进制 SDK 提交到 Git。

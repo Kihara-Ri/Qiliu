@@ -40,6 +40,11 @@ enum CCTVPlaybackPolicy {
 
   static func order(_ variants: [CCTVPlaybackVariant], requested: String) -> [CCTVPlaybackVariant] {
     guard let primary = variants.first(where: { $0.id == requested })
+      // Dec 27 Japan real playback audit: CCTV-1 and CCTV-13 both had
+      // corrupt 720/576/480 output, with valid sustained picture at 360p.
+      // Favor that published variant for automatic startup, while retaining
+      // every other quality and honoring explicit selection.
+      ?? variants.first(where: { $0.height == 360 })
       ?? variants.first(where: { $0.height == 720 })
       ?? variants.filter({ $0.height <= 720 }).max(by: { $0.height < $1.height })
       ?? variants.min(by: { $0.height < $1.height }) else { return [] }

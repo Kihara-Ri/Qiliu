@@ -35,7 +35,7 @@ struct TVSearchSection: View {
           }.foregroundStyle(palette.muted).padding(.horizontal, 8)
           ForEach(showAll ? matches : Array(matches.prefix(20))) { item in
             SourceRow(source: item,
-              status: TVViewingHistory.hasPlayed(item, in: recent) ? (item.id.hasPrefix("https://tv.cctv.com/") ? "曾检测到视频帧" : "曾成功播放") : TVCustomSources.isCustom(item) ? "自定义 · 未验证" : "线路待验证",
+              status: TVViewingHistory.hasPlayed(item, in: recent) ? "曾检测到视频帧" : TVCustomSources.isCustom(item) ? "自定义 · 未验证" : "线路待验证",
               category: item.country.map(TVDirectoryCatalog.regionName) ?? "",
               compact: true) { onPlay(item) }
           }
