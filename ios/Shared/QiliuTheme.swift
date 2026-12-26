@@ -69,3 +69,17 @@ extension Color {
     )
   }
 }
+
+// MARK: - 环境传递
+
+private struct QiliuPaletteKey: EnvironmentKey {
+  static let defaultValue = QiliuPalette(ice: false)
+}
+
+extension EnvironmentValues {
+  /// 当前配色。根视图按偏好 `ice` 注入，组件用 `@Environment(\.qiliuPalette)` 读取。
+  var qiliuPalette: QiliuPalette {
+    get { self[QiliuPaletteKey.self] }
+    set { self[QiliuPaletteKey.self] = newValue }
+  }
+}

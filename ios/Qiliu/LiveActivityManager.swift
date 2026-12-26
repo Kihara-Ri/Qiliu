@@ -72,20 +72,20 @@ final class LivePresence {
       return
     }
 
-    let title = Self.cleanTitle(source.title)
-    let platform = Self.platformName(source)
-    let isTV = source.id.hasPrefix("iptv:") || source.id.hasPrefix("https://tv.cctv.com/") || !source.lines.isEmpty
+    let title = source.displayTitle
+    let platform = source.platformName
+    let isTV = source.isTelevision
     let initial = String(title.prefix(1))
 
     updateNowPlaying(title: title, platform: platform, avatarURL: source.avatar, isPaused: isPaused)
 
-    let cleanQuality = quality.components(separatedBy: "·").first?.trimmingCharacters(in: .whitespaces) ?? ""
+    let cleanQuality = Quality.displayLabel(quality)
     let thumbData = (source.avatar != nil && source.avatar == artworkCacheURL) ? avatarThumbCache : nil
     let state = QiliuLiveAttributes.ContentState(
       title: title,
       platform: platform,
       status: status,
-      quality: cleanQuality.isEmpty ? "自动" : cleanQuality,
+      quality: cleanQuality,
       isLive: isLive,
       isPaused: isPaused,
       isTV: isTV,
@@ -207,25 +207,5 @@ final class LivePresence {
         // Retry on next foreground/state update if ActivityKit rejects transiently.
       }
     }
-  }
-
-  private static func cleanTitle(_ raw: String) -> String {
-    let suffixes = [" · 哔哩哔哩", " · Bilibili", " · 虎牙", " · 斗鱼", " · 抖音", " · Twitch", " · CN"]
-    var result = raw
-    for suffix in suffixes where result.hasSuffix(suffix) {
-      result.removeLast(suffix.count)
-      break
-    }
-    return result.replacingOccurrences(of: " · ", with: " ").trimmingCharacters(in: .whitespaces)
-  }
-
-  private static func platformName(_ source: Source) -> String {
-    if source.id.hasPrefix("https://live.bilibili.com/") { return "Bilibili" }
-    if source.id.hasPrefix("https://www.huya.com/") { return "虎牙" }
-    if source.id.hasPrefix("https://www.douyu.com/") { return "斗鱼" }
-    if source.id.contains("douyin.com/") { return "抖音" }
-    if source.id.hasPrefix("https://www.twitch.tv/") { return "Twitch" }
-    if source.id.hasPrefix("https://tv.cctv.com/") { return "央视" }
-    return "电视频道"
   }
 }

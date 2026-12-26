@@ -11,6 +11,38 @@
 - 登录采用官方二维码生成、轮询和账号验证，成功后将会话存入此设备钥匙串。退出仅删除本机保存的登录。输入的媒体直链会原样保存在本机偏好中，避免使用带私密凭据的链接。平台临时直播间地址每次重新获取。
 - 更新需重新安装签名构建。桌面运行时代码热补丁和安装器未移植。没有跨端同步。
 
+## 代码结构
+
+一个组件一个文件。`Viewer` 只持有界面状态、选择布局、处理快捷键与前后台；控件不直接读写 Viewer 的状态，而是通过参数、`@Binding` 和回调交互，共享数据走 `@EnvironmentObject Playback` 与 `@Environment(\.qiliuPalette)`。
+
+```
+Qiliu/
+  Qiliu.swift                 App 入口与 AppDelegate
+  Viewer/
+    Viewer.swift              根视图：状态、键盘快捷键、空闲淡出、前后台、共用动作
+    Viewer+Portrait.swift     竖屏 iPhone：16:9 画面 + 信息栏 + 常驻选台面板
+    Viewer+Cinema.swift       横屏与 iPad：铺满画面 + 浮动标题/控制条 + 右侧抽屉
+  Model/
+    Source+Display.swift      标题清理、平台名、是否电视频道、画质名（App 与实况共用）
+    FavoriteGroup.swift       收藏分组规则（同桌面 src/ui/sources.ts）
+    ChannelFilters.swift      电视目录筛选条件
+    UsageNote.swift / AppInfo.swift
+  Components/
+    Playback/  控制条（PortraitControlBar、CinemaControlBar）及其按钮、画质/线路菜单、「⋯」菜单、
+               NowPlayingHeader、PlaybackNotice、StatsCard、SlimVolumeSlider、OrbitalRing
+    Browse/    ChannelBrowser、LobbyView、SearchField、SourceRow、SourceAvatar、FavoriteList、
+               TVChannelList、ChannelFilterMenu、SearchResults、AnchorResults、ParsedSourceCard
+    Chrome/    CircleIconButton（齿轮、列表）、DrawerMotion（侧栏开合）
+    Settings/  PhoneSettingsSheet、PadSettingsModal 及其四个分页、AccountRow、SettingCard
+Shared/
+  QiliuTheme.swift            配色令牌，App 与 QiliuLiveActivity 共用
+```
+
+约定：
+- 新控件放进 `Components/` 对应分组，自己一个文件；需要在竖屏和横屏用不同尺寸时加参数或 `SurfaceDensity`，不要复制一份。
+- 颜色只从 `QiliuPalette` 取（见下节），状态文字与分组规则只在 `Model/` 定义一次。
+- Viewer 的 `@State` 为了让两个布局扩展文件访问而不加 `private`，组件里不要直接引用 Viewer。
+
 ## 配色
 
 配色令牌集中在 `Shared/QiliuTheme.swift` 的 `QiliuPalette`，App 与 QiliuLiveActivity 两个 target 通过同一个同步文件夹 `Shared` 共用。数值与桌面 `src/watch-panel.css` 一一对应，改色时两端一起改。
