@@ -3,14 +3,14 @@ import Foundation
 /// User-initiated network inspection of HLS manifests only. Never follows
 /// segment, media, key or license URIs inside the manifest.
 enum ManifestDiagnosticProbe {
-  static func inspect(_ url: URL) async -> PlaybackDiagnosis {
+  static func inspect(_ url: URL, timeout: TimeInterval = 8) async -> PlaybackDiagnosis {
     guard url.scheme == "https", url.pathExtension.lowercased() == "m3u8",
       url.user == nil, url.password == nil else { return .notHLS }
-    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
     request.httpShouldHandleCookies = false
     request.setValue("application/vnd.apple.mpegurl, application/x-mpegURL, text/plain", forHTTPHeaderField: "Accept")
     let config = URLSessionConfiguration.ephemeral
-    config.timeoutIntervalForResource = 12
+    config.timeoutIntervalForResource = min(12, timeout + 1)
     let session = URLSession(configuration: config, delegate: ManifestRedirectGuard(), delegateQueue: nil)
     defer { session.invalidateAndCancel() }
     do {

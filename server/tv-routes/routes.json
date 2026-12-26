@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "routes": [
+    {
+      "id": "rthk33",
+      "channel": "CCTV1.cn",
+      "provider": "港台 33",
+      "url": "https://rthktv33-vos-live.akamaized.net/Content/HLS/Live/channel(rthk_ch33)/index.m3u8"
+    },
+    {
+      "id": "tdm71",
+      "channel": "CCTV1.cn",
+      "provider": "澳广视 71",
+      "url": "https://live3.tdm.com.mo/cgtn/cgtn71/playlist.m3u8"
+    }
+  ]
+}

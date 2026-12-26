@@ -38,6 +38,7 @@ struct Plan {
   var live: Bool? = true
   var replay = false
   var lineQualityIDs: [String] = []
+  var routeDiagnostics: [LineDiagnosis] = []
 }
 
 enum Resolver {

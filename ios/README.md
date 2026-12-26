@@ -85,7 +85,7 @@ Shared/
 - 常用／搜索／自定义频道模型使用无网络的合成测试：
   ```sh
   swiftc ios/Qiliu/Sources.swift ios/Qiliu/Resolver.swift \
-    ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,CCTVPlaybackPolicy,TVPublicSources}.swift \
+    ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,CCTVPlaybackPolicy,TVPublicSources,PlaybackDiagnosis}.swift \
     ios/Tests/{TVDirectoryTestSupport,TVDirectoryNavigationTests}.swift -o /tmp/qiliu-tv-directory-tests
   /tmp/qiliu-tv-directory-tests
   ```
@@ -94,9 +94,20 @@ Shared/
 - 播放失败时使用「线路诊断」，查看 AVFoundation 的逐线路实际结果；电视台起播必须观察到真实解码帧；播放时钟、真实解码帧、HTTP 错误、授权、解码、超时及未知原因分开显示。HTTP 403 不自动归因为地区限制。手动「检查线路清单」最多读取前 5 条明确 HTTPS .m3u8 的有限文本；不读取媒体分片、密钥或许可证。检查结果只说明清单是否可读及声明的编码／保护信号。
 - 测试通过纯合成 manifest / NSError / logo 记录，无媒体请求：`swiftc ios/Qiliu/Model/ChannelLogos.swift ios/Qiliu/Model/PlaybackDiagnosis.swift ios/Tests/TVLineDiagnosisTests.swift -o /tmp/qiliu-tv-tests && /tmp/qiliu-tv-tests`。`ViewerTests.testTVDiagnosticsAndNativeJapanChannels` 使用合成失败数据，不打开任何直播或外部页面。
 
+## 可维护的央视线路目录
+
+CCTV-1 / CCTV-13 使用独立来源管理器：按准确频道 ID 合并可信来源目录和央视公布的原始线路，对其他候选执行限时、限量、仅 HLS 文本预检；HTTP 拒绝、超时、非清单或保护声明不会进入自动切换列表。已验证画面证据和失败记录仅在设备本次运行中保存 30 分钟，不跨网络长期假定可用。相同评分优先跨来源再切换同一来源画质；显式点选优先。清单检查与真实画面成功是两件事。其他电视台和主播的旧播放逻辑不变。
+
+以 `QILIU_TV_CATALOG_URL` 配置受信任的 HTTPS JSON 目录（可在「管理自定义频道 / 可信线路目录」修改或留空停用）。目录按需刷新，15 分钟缓存，临时故障最多使用 24 小时的上次有效目录；网络检查只针对打开的频道。更新远程 JSON 不需要发布客户端。格式和部署见 [server/tv-routes](../server/tv-routes/README.md)。不得将未授权转播或访问凭据加进目录。
+
+```sh
+swiftc ios/Qiliu/Model/{PlaybackDiagnosis,TVPlaybackEngine,TVRouteCatalog}.swift ios/Tests/TVRouteCatalogTests.swift -o /tmp/qiliu-route-test
+/tmp/qiliu-route-test
+```
+
 ## 播放实现
 
-平台统一返回房间、画质及线路，由同一 AVPlayer 串行播放。每次解析最多轮询五条线路，通常在耗尽后重新解析一次，虎牙已起播后中断则优先重新解析，短期最多四次。网络接口及返回的授权档位可能变化。平台可能只提供单线、限制访问或提供不兼容的编码。
+平台统一返回房间、画质及线路，由同一 AVPlayer 串行播放。每次解析通常最多轮询五条线路（可信央视线路管理最多八条），通常在耗尽后重新解析一次，虎牙已起播后中断则优先重新解析，短期最多四次。网络接口及返回的授权档位可能变化。平台可能只提供单线、限制访问或提供不兼容的编码。
 
 | 平台 | 入口与边界 |
 | --- | --- |

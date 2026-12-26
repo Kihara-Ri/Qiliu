@@ -48,6 +48,7 @@ final class Playback: ObservableObject {
   private let defaults: UserDefaults
   private var session: Task<Void, Never>?
   private var manifestTask: Task<Void, Never>?
+  private let routeManager = TVManagedRouteResolver()
   private var audioObservers: [NSObjectProtocol] = []
 
   init() {
@@ -323,7 +324,9 @@ final class Playback: ObservableObject {
         let limit = isHuya ? 4 : isCCTV ? 0 : 1
         while renewals <= limit {
           try Task.checkCancellation()
-          let resolved = try await Resolver.resolve(source, quality: wanted)
+          let catalogURL = URL(string: TVRouteCatalog.configuredAddress(store: defaults))
+          let managed = TVManagedRouteResolver.supports(source)
+          let resolved = try await routeManager.resolve(source, quality: wanted, catalogURL: catalogURL)
           try Task.checkCancellation()
           // Persist the room identity, never a short-lived CDN URL.
           let saved = resolved.source
@@ -334,13 +337,14 @@ final class Playback: ObservableObject {
           current = saved
           lines = resolved.lines
           lineQualityIDs = resolved.lineQualityIDs
+          manifestDiagnostics = resolved.routeDiagnostics
           syncPresence()
-          for offset in 0..<min(lines.count, 5) {
+          for offset in 0..<min(lines.count, managed ? TVRouteOrdering.maximumAttempts : 5) {
             try Task.checkCancellation()
             index = (first + offset) % lines.count
             if lineQualityIDs.indices.contains(index) {
               let nextQuality = lineQualityIDs[index]
-              if selected != nextQuality { notice = "画面未正常加载，尝试其他已公布画质" }
+              if selected != nextQuality { notice = "画面未正常加载，尝试其他可用线路" }
               selected = nextQuality
               message = "正在连接 " + (options.first(where: { $0.id == selected })?.label ?? "画质") + "…"
             } else {
@@ -375,6 +379,10 @@ final class Playback: ObservableObject {
                   progressed = try await watchCompatibility(route, source: saved)
                 }
               }
+            }
+            if managed, let last = lineDiagnostics.last, !last.result.isPositive,
+              last.result != .connecting {
+              await routeManager.observe(route, state: .failed)
             }
             // After an established Huya stream stops, refetch the public HLS URLs
             // before trying other CDNs with the same stale lease.
@@ -558,7 +566,7 @@ final class Playback: ObservableObject {
     #endif
     let result = await ManifestDiagnosticProbe.inspect(url)
     guard TVEngineFallbackPolicy.manifestAllowsCompatibility(result) else { return false }
-    if source.lines.count == 1, let master = source.lines.first, master != url {
+    if source.lines.count == 1, let master = source.lines.first, master != url, master.host == url.host {
       let masterResult = await ManifestDiagnosticProbe.inspect(master)
       guard TVEngineFallbackPolicy.manifestAllowsCompatibility(masterResult) else { return false }
     }
@@ -619,6 +627,9 @@ final class Playback: ObservableObject {
         displayReady = true
         updateLine(id, .videoDecoded, frame: true)
         if !checkGray || grayEvidence.stableNormal { TVViewingHistory.record(source, store: defaults) }
+        if TVManagedRouteResolver.supports(source), (!checkGray || grayEvidence.stableNormal) {
+          await routeManager.observe(url, state: .picture)
+        }
         defaults.set(try? JSONEncoder().encode(source), forKey: "last")
         message = ""
         notice = "兼容内核 · 已检测到视频输出（暂不支持画中画）"
@@ -675,6 +686,7 @@ final class Playback: ObservableObject {
     var layerRebuilt = false
     var outcome: PlaybackDiagnosis?
     var health: VideoHealth? = source.id.hasPrefix("https://tv.cctv.com/") ? VideoHealth() : nil
+    var recordedRoutePicture = false
     if let health { item.add(health.output) }
     // A live HLS item can remain readyToPlay after AVFoundation ends it.
     // An explicit user pause does not send either end notification.
@@ -785,7 +797,7 @@ final class Playback: ObservableObject {
         item.remove(probe)
         frameProbe = nil
       }
-      if observedFrame && !recordedTV && TVDirectoryCatalog.isTV(source) {
+      if observedFrame && !recordedTV && TVDirectoryCatalog.isTV(source) && !isCCTV {
         // Only an observed video frame can enter the TV history. A deleted
         // custom source is excluded by the local history model.
         TVViewingHistory.record(source, store: defaults)
@@ -800,8 +812,17 @@ final class Playback: ObservableObject {
         break
       }
       if let probe = health, probe.finished {
+        if probe.validPicture && displayReady && observedFrame && !recordedRoutePicture {
+          await routeManager.observe(url, state: .picture)
+          recordedRoutePicture = true
+          TVViewingHistory.record(source, store: defaults)
+        }
         item.remove(probe.output)
         health = nil
+      }
+      if !isCCTV && TVManagedRouteResolver.supports(source) && observedFrame && displayReady && !recordedRoutePicture {
+        await routeManager.observe(url, state: .picture)
+        recordedRoutePicture = true
       }
       let time = position.seconds
       if time.isFinite && time > 0
@@ -834,7 +855,7 @@ final class Playback: ObservableObject {
         if !started {
           started = true
           if !observedFrame { updateLine(reportID, .clockAdvanced) }
-          if isCCTV, observedFrame, notice == "画面未正常加载，尝试其他已公布画质" {
+          if isCCTV, observedFrame, notice == "画面未正常加载，尝试其他可用线路" {
             notice = "已检测到视频帧 · " + (options.first(where: { $0.id == selected })?.label ?? "当前画质")
           }
           defaults.set(try? JSONEncoder().encode(source), forKey: "last")
