@@ -1,32 +1,39 @@
 import SwiftUI
 
-/// 关键词搜索的结果：主播、匹配的收藏、匹配的电视频道（最多 20 个）。
+/// Keyword results are shown only for actual input. TV search covers the whole
+/// catalog and exposes official entrypoints independently of native media.
 struct SearchResults: View {
   @EnvironmentObject var model: Playback
   let query: String
   let hits: [AnchorHit]
   let failures: [String]
   let searching: Bool
-  let channels: [Source]
+  @Binding var channels: [Source]
+  let preferTelevision: Bool
   let onRetry: () -> Void
   let onPlay: (Source) -> Void
   let onPlayHit: (Source) -> Void
 
   private func matches(_ source: Source) -> Bool {
-    source.title.localizedCaseInsensitiveContains(query) || source.id.localizedCaseInsensitiveContains(query)
+    !TVDirectoryCatalog.isTV(source) &&
+      (source.title.localizedCaseInsensitiveContains(query) || source.id.localizedCaseInsensitiveContains(query))
   }
 
   var body: some View {
-    let favorites = model.favorites.filter(matches)
-    let tv = Array((Source.tv + channels).filter(matches).prefix(20))
     ScrollView {
-      VStack(alignment: .leading, spacing: 14) {
+      LazyVStack(alignment: .leading, spacing: 14) {
+        let tvFirst = preferTelevision || !OfficialTVEntry.search(query).isEmpty
+        if tvFirst { television }
         AnchorResults(hits: hits, failures: failures, searching: searching, onRetry: onRetry, onPlay: onPlayHit)
-        section("收藏", favorites)
-        section("电视频道", tv)
+        section("收藏", model.favorites.filter(matches))
+        if !tvFirst { television }
       }
     }
     .scrollDismissesKeyboard(.immediately)
+  }
+
+  private var television: some View {
+    TVSearchSection(channels: $channels, query: query, onPlay: onPlay)
   }
 
   @ViewBuilder

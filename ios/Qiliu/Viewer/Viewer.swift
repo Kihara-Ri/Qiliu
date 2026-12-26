@@ -39,6 +39,7 @@ struct Viewer: View {
   /// 电视目录与筛选放在根视图，旋转切换布局时不重新加载。
   @State var channels = [Source]()
   @State var filters = ChannelFilters()
+  @State var tvPage = TVDirectoryPage.home
   @FocusState var editing: Bool
 
   func revealList(_ visible: Bool) {
@@ -270,6 +271,15 @@ struct Viewer: View {
         } catch {
           return
         }
+        #if DEBUG
+          if ProcessInfo.processInfo.arguments.contains("-uiTest"),
+            ProcessInfo.processInfo.arguments.contains("-tvNavigationFixture") {
+            anchorHits = []
+            anchorFailures = []
+            searchingAnchors = false
+            return
+          }
+        #endif
         let result = await AnchorSearch.search(trimmed)
         if !Task.isCancelled {
           anchorHits = result.hits
@@ -302,7 +312,7 @@ struct Viewer: View {
 
   func channelBrowser(mounted: Bool) -> some View {
     ChannelBrowser(
-      input: $input, error: $error, listTab: $listTab, channels: $channels, filters: $filters,
+      input: $input, error: $error, listTab: $listTab, channels: $channels, filters: $filters, tvPage: $tvPage,
       focus: $editing, mounted: mounted, anchorHits: anchorHits, anchorFailures: anchorFailures, searchingAnchors: searchingAnchors,
       onRetrySearch: { anchorRetry += 1 },
       onSubmit: submit, onPlay: play, onPlayHit: playSearchResult)
@@ -310,7 +320,7 @@ struct Viewer: View {
 
   var lobby: some View {
     LobbyView(
-      input: $input, error: $error, focus: $editing, anchorHits: anchorHits,
+      input: $input, error: $error, channels: $channels, focus: $editing, anchorHits: anchorHits,
       anchorFailures: anchorFailures, searchingAnchors: searchingAnchors, onRetrySearch: { anchorRetry += 1 }, onSubmit: submit, onPlay: play, onPlayHit: playSearchResult,
       onShowAll: { tab in
         listTab = tab

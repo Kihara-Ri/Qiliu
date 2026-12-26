@@ -43,7 +43,8 @@ struct SourceAvatar: View {
       guard tv else { return }
       #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-uiTest"),
-          ProcessInfo.processInfo.arguments.contains("-tvDiagnosticsFixture") { return }
+          (ProcessInfo.processInfo.arguments.contains("-tvDiagnosticsFixture") ||
+            ProcessInfo.processInfo.arguments.contains("-tvNavigationFixture")) { return }
       #endif
       let channel = ChannelLogoSelection.catalogID(source.id)
       var url = source.avatar ?? channel.flatMap { ChannelLogoSelection.builtin[$0] }

@@ -1,106 +1,341 @@
 import SwiftUI
 
-/// 电视页：央视加 iptv-org 目录，带地区、语言、分类筛选。目录只加载一次，失败可重试。
+/// Familiar channels first. All countries are a separate drill-down, never
+/// a default flattened wall of global directory entries.
 struct TVChannelList: View {
+  @EnvironmentObject var model: Playback
   @Environment(\.qiliuPalette) var palette
+  @Environment(\.accessibilityReduceMotion) var reduced
   @Binding var channels: [Source]
   @Binding var filters: ChannelFilters
+  @Binding var page: TVDirectoryPage
   let onPlay: (Source) -> Void
-  @State var loadError = ""
-  @State var attempt = 0
+  @AppStorage("tvDirectory.quickRegions") private var quickSetting = TVQuickRegions.automatic
+  @State private var recent = [Source]()
+  @State private var custom = [Source]()
+  @State private var editingRegions = false
+  @State private var managingSources = false
+  @State private var loadError = ""
+  @State private var attempt = 0
+  @State private var countryQuery = ""
+
+  private var preferred: [String] { TVQuickRegions.current(quickSetting) }
+  private var directory: [Source] {
+    TVDirectoryCatalog.all(channels, favorites: model.favorites.filter { !TVCustomSources.isCustom($0) },
+      recent: recent.filter { !TVCustomSources.isCustom($0) })
+  }
+  private var favorites: [Source] {
+    TVDirectoryCatalog.enrich(model.favorites, using: directory + custom)
+      .filter { !TVCustomSources.isCustom($0) }
+  }
+  private var recentTV: [Source] {
+    Array(TVDirectoryCatalog.excluding(
+      TVDirectoryCatalog.enrich(recent, using: directory + custom)
+        .filter { !TVCustomSources.isCustom($0) }, shown: favorites).prefix(6))
+  }
+  private var regions: [TVRegionSummary] {
+    TVDirectoryCatalog.regions(directory, preferred: preferred)
+  }
+
+  private func open(_ next: TVDirectoryPage) {
+    withAnimation(reduced ? nil : .smooth(duration: 0.24)) {
+      switch next {
+      case .region(let country):
+        filters = ChannelFilters(country: country)
+      case .home, .countries:
+        filters = ChannelFilters()
+      }
+      page = next
+    }
+  }
 
   var body: some View {
-    VStack(spacing: 12) {
-      HStack(spacing: 8) {
-        Button {
-          filters.country = filters.country == "JP" ? "" : "JP"
-        } label: {
-          Text("日本")
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .foregroundStyle(filters.country == "JP" ? palette.accent : palette.muted)
-            .background(filters.country == "JP" ? palette.accentSoft : palette.fill,
-              in: RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("japanCountryFilter")
-        .accessibilityAddTraits(filters.country == "JP" ? .isSelected : [])
-        ChannelFilterMenu(kind: .country, values: ["JP", "CN"] + channels.compactMap(\.country), selection: $filters.country)
-        if !channels.isEmpty {
-          ChannelFilterMenu(
-            kind: .language, values: channels.flatMap { $0.languages ?? [] }, selection: $filters.language)
-          ChannelFilterMenu(
-            kind: .category, values: channels.flatMap { $0.categories ?? [] }, selection: $filters.category)
-        }
-        Spacer(minLength: 0)
-        if !filters.isEmpty {
-          Button("重置") { filters = ChannelFilters() }
-            .font(.caption)
-        }
+    VStack(spacing: 8) {
+      switch page {
+      case .home: homeHeader
+      case .countries: drillHeader("全部频道") { open(.home) }
+      case .region(let country):
+        drillHeader(TVDirectoryCatalog.regionName(country)) { open(.countries) }
       }
-      .font(.subheadline)
-      if channels.isEmpty && loadError.isEmpty {
-        ProgressView("加载电视频道目录…")
-          .font(.footnote)
-          .padding(.vertical, 8)
-      } else if channels.isEmpty {
-        Button("目录加载失败，点此重试") { attempt += 1 }
-          .font(.footnote)
-      }
-
+      if case .region(let country) = page { regionalFilters(country) }
       ScrollView {
-        LazyVStack(spacing: 2) {
-          if (filters.country.isEmpty || filters.country == "JP"),
-            (filters.language.isEmpty || filters.language == "jpn"), filters.category.isEmpty {
-            JapanOfficialLinks(showDetails: filters.country == "JP")
-          }
-          if !channels.isEmpty {
-            HStack {
-              Text("电视频道").font(.caption.weight(.semibold))
-              Spacer()
-              Text("社区目录线路未验证").font(.caption2)
-            }
-            .foregroundStyle(palette.muted)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-          }
-          ForEach((Source.tv + channels).filter(filters.matches)) { item in
-            SourceRow(source: item) { onPlay(item) }
+        LazyVStack(alignment: .leading, spacing: 14) {
+          switch page {
+          case .home: home
+          case .countries: countryList
+          case .region(let country): regionList(country)
           }
         }
+        .padding(.bottom, 12)
       }
       .scrollDismissesKeyboard(.immediately)
+      .id(page)
     }
-    .task(id: attempt) {
-      guard channels.isEmpty else { return }
-      #if DEBUG
-        if ProcessInfo.processInfo.arguments.contains("-uiTest"),
-          ProcessInfo.processInfo.arguments.contains("-tvDiagnosticsFixture") {
-          channels = [Source(title: "日本测试频道", id: "iptv:Fixture.jp",
-            lines: [URL(string: "https://example.invalid/fixture.m3u8")!], country: "JP",
-            categories: ["news"], languages: ["jpn"])]
-          return
-        }
-      #endif
-      loadError = ""
-      do {
-        channels = try await Directory.load()
-        // Publish the channel list before optional artwork; a logo outage
-        // must not keep the list behind a loading spinner.
-        let artwork = await ChannelLogoIndex.shared.logos()
-        if !Task.isCancelled && !artwork.isEmpty {
-          channels = channels.map { source in
-            var enriched = source
-            if let id = ChannelLogoSelection.catalogID(source.id) {
-              enriched.avatar = artwork[id] ?? source.avatar
-            }
-            return enriched
+    .modifier(TVDirectoryLoading(channels: $channels, error: $loadError, attempt: attempt))
+    .onAppear { refreshPersonalSources() }
+    .onReceive(NotificationCenter.default.publisher(for: TVViewingHistory.changed)) { _ in refreshPersonalSources() }
+    .onReceive(NotificationCenter.default.publisher(for: TVCustomSources.changed)) { _ in refreshPersonalSources() }
+    .sheet(isPresented: $editingRegions) {
+      TVQuickRegionsSheet(stored: $quickSetting, available: regions.map(\.code))
+    }
+    .sheet(isPresented: $managingSources) {
+      TVCustomSourceManager(entries: $custom)
+    }
+  }
+
+  private func refreshPersonalSources() {
+    let store = TVDirectoryStorage.defaults
+    recent = TVViewingHistory.read(store: store)
+    custom = TVCustomSources.read(store: store)
+  }
+
+  private var homeHeader: some View {
+    HStack {
+      Text("常用").font(.headline.weight(.semibold)).foregroundStyle(palette.ink)
+      Spacer()
+      Button {
+        open(.countries)
+      } label: {
+        Label("全部频道", systemImage: "globe.asia.australia")
+          .font(.footnote.weight(.medium))
+          .padding(.horizontal, 10).frame(minHeight: 36)
+          .background(palette.fill, in: Capsule())
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("allTVCountries")
+    }
+    .padding(.horizontal, 4)
+  }
+
+  private func drillHeader(_ title: String, back: @escaping () -> Void) -> some View {
+    HStack {
+      Button(action: back) {
+        Label("返回", systemImage: "chevron.left").font(.footnote.weight(.medium))
+      }
+      .buttonStyle(.plain).frame(minHeight: 36)
+      .accessibilityIdentifier("tvDirectoryBack")
+      Spacer()
+      Text(title).font(.headline.weight(.semibold)).lineLimit(1)
+      Spacer()
+      Button("常用") { open(.home) }.font(.footnote.weight(.medium))
+        .accessibilityIdentifier("tvDirectoryHome")
+    }.padding(.horizontal, 4)
+  }
+
+  private var home: some View {
+    VStack(alignment: .leading, spacing: 16) {
+      if !favorites.isEmpty {
+        sectionHeader("我的电视收藏", icon: "bookmark")
+        VStack(spacing: 1) { ForEach(favorites) { row($0) } }
+      }
+      if !recentTV.isEmpty {
+        sectionHeader("最近观看", icon: "clock")
+        VStack(spacing: 1) { ForEach(recentTV) { row($0) } }
+      }
+
+      HStack {
+        sectionHeader("常用地区", icon: "map")
+        Spacer()
+        Button("编辑") { editingRegions = true }.font(.caption.weight(.semibold))
+          .accessibilityIdentifier("editTVRegions")
+      }
+      if preferred.isEmpty {
+        Button("添加地区快捷入口") { editingRegions = true }
+          .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
+      } else {
+        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+          ForEach(preferred, id: \.self) { country in
+            regionButton(country)
           }
         }
-      } catch {
-        if !Task.isCancelled { loadError = error.localizedDescription }
       }
+
+      let curated = TVDirectoryCatalog.excluding(Source.tv, shown: favorites + recentTV)
+      if !curated.isEmpty {
+        sectionHeader("精选电视", icon: "tv")
+        VStack(spacing: 1) { ForEach(curated) { row($0) } }
+      }
+      JapanOfficialLinks(showDetails: false)
+
+      if favorites.isEmpty && recentTV.isEmpty {
+        Text("点频道旁的书签加入我的电视收藏，成功观看后会自动出现在最近观看。")
+          .font(.caption).foregroundStyle(palette.muted)
+          .padding(.horizontal, 4)
+      }
+
+      HStack {
+        sectionHeader("自定义频道", icon: "plus.rectangle.on.folder")
+        Spacer()
+        Button(custom.isEmpty ? "添加" : "管理") { managingSources = true }
+          .font(.caption.weight(.semibold))
+          .accessibilityIdentifier("manageCustomTV")
+      }
+      if custom.isEmpty {
+        Text("添加自己的 HTTPS 源，或导入 M3U 频道列表。")
+          .font(.caption).foregroundStyle(palette.muted).padding(.horizontal, 4)
+      } else {
+        VStack(spacing: 2) {
+          ForEach(customOrder) { source in customRow(source) }
+        }
+      }
+    }
+    .padding(.horizontal, 2)
+  }
+
+  private var customOrder: [Source] {
+    let ids = recent.map(\.id)
+    return custom.enumerated().sorted { a, b in
+      let ap = ids.firstIndex(of: a.element.id) ?? Int.max
+      let bp = ids.firstIndex(of: b.element.id) ?? Int.max
+      return ap == bp ? a.offset < b.offset : ap < bp
+    }.map(\.element)
+  }
+
+  private func customRow(_ source: Source) -> some View {
+    HStack(spacing: 8) {
+      Button {
+        onPlay(source)
+      } label: {
+        HStack(spacing: 10) {
+          SourceAvatar(source: source, size: 36)
+          VStack(alignment: .leading, spacing: 3) {
+            Text(source.title).font(.subheadline).foregroundStyle(palette.ink).lineLimit(1)
+            Text(recent.contains(where: { $0.id == source.id }) ? "自定义 · 最近观看" : "自定义 · 待验证")
+              .font(.caption).foregroundStyle(palette.muted)
+          }
+          Spacer()
+        }.frame(minHeight: 48).contentShape(Rectangle())
+      }.buttonStyle(.plain)
+      Button { managingSources = true } label: {
+        Image(systemName: "ellipsis").frame(width: 44, height: 44)
+      }.buttonStyle(.plain).accessibilityLabel("管理自定义频道")
+    }
+    .padding(.horizontal, 8)
+    .background(palette.fillSubtle, in: RoundedRectangle(cornerRadius: 10))
+  }
+
+  private func sectionHeader(_ title: String, icon: String) -> some View {
+    Label(title, systemImage: icon)
+      .font(.subheadline.weight(.semibold))
+      .foregroundStyle(palette.ink)
+      .padding(.horizontal, 4)
+  }
+
+  private func regionButton(_ country: String) -> some View {
+    Button {
+      open(.region(country))
+    } label: {
+      HStack(spacing: 8) {
+        Text(TVDirectoryCatalog.flag(country)).font(.title3).accessibilityHidden(true)
+        Text(TVDirectoryCatalog.regionName(country)).font(.subheadline.weight(.medium))
+          .lineLimit(1)
+        Spacer(minLength: 4)
+        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.muted)
+      }
+      .foregroundStyle(palette.ink)
+      .padding(.horizontal, 12).frame(minHeight: 48)
+      .background(palette.fill, in: RoundedRectangle(cornerRadius: 12))
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier(country == "JP" ? "japanCountryFilter" : "tvCountry-\(country)")
+  }
+
+  private var countryList: some View {
+    VStack(spacing: 8) {
+      TextField("搜索国家或地区", text: $countryQuery)
+        .font(.subheadline)
+        .padding(.horizontal, 12).frame(height: 40)
+        .background(palette.fill, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityIdentifier("tvCountrySearch")
+      loading
+      ForEach(regions.filter {
+        countryQuery.isEmpty || TVDirectoryCatalog.regionName($0.code).localizedCaseInsensitiveContains(countryQuery)
+          || $0.code.localizedCaseInsensitiveContains(countryQuery)
+      }) { item in
+        Button {
+          open(.region(item.code))
+        } label: {
+          HStack(spacing: 10) {
+            Text(TVDirectoryCatalog.flag(item.code)).accessibilityHidden(true)
+            Text(TVDirectoryCatalog.regionName(item.code)).font(.subheadline)
+            Spacer()
+            Text(item.count > 0 ? "\(item.count) 个" : item.code == "JP" ? "官方入口" : "")
+              .font(.caption).foregroundStyle(palette.muted)
+            Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.muted)
+          }
+          .frame(minHeight: 44).padding(.horizontal, 10)
+          .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+          .accessibilityIdentifier("allTVRegion-\(item.code)")
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func regionalFilters(_ country: String) -> some View {
+    let local = directory.filter { $0.country == country }
+    HStack(spacing: 8) {
+      ChannelFilterMenu(kind: .language, values: local.flatMap { $0.languages ?? [] }, selection: $filters.language)
+      ChannelFilterMenu(kind: .category, values: local.flatMap { $0.categories ?? [] }, selection: $filters.category)
+      Spacer()
+      if !filters.language.isEmpty || !filters.category.isEmpty {
+        Button("重置") { filters = ChannelFilters(country: country) }.font(.caption)
+      }
+    }
+  }
+
+  @ViewBuilder
+  private func regionList(_ country: String) -> some View {
+    let local = directory.filter { $0.country == country && filters.matches($0) }
+    VStack(alignment: .leading, spacing: 12) {
+      if country == "JP" && filters.language.isEmpty && filters.category.isEmpty {
+        JapanOfficialLinks(showDetails: true)
+      }
+      loading
+
+      if country == "CN" {
+        let cctv = local.filter { TVDirectoryCatalog.identity($0).localizedCaseInsensitiveContains("channel:cctv") }
+        let news = TVDirectoryCatalog.excluding(local.filter { $0.categories?.contains("news") == true }, shown: cctv)
+        let others = TVDirectoryCatalog.excluding(local, shown: cctv + news)
+        if !cctv.isEmpty { sectionHeader("央视", icon: "tv"); ForEach(cctv) { row($0) } }
+        if !news.isEmpty { sectionHeader("新闻", icon: "newspaper"); ForEach(news) { row($0) } }
+        if !others.isEmpty { sectionHeader("地方与其他频道", icon: "list.bullet"); ForEach(others) { row($0) } }
+      } else if country == "JP" {
+        let officialIDs = Set(OfficialTVEntry.japan.flatMap(\.excludedCatalogIDs).map { "channel:" + $0.lowercased() })
+        let other = local.filter { !officialIDs.contains(TVDirectoryCatalog.identity($0)) }
+        let sameName = local.filter { officialIDs.contains(TVDirectoryCatalog.identity($0)) }
+        if !other.isEmpty { directoryLabel; ForEach(other) { row($0) } }
+        if !sameName.isEmpty {
+          DisclosureGroup("官方入口同名的社区线路（未验证）") {
+            ForEach(sameName) { row($0) }
+          }.font(.footnote)
+        }
+      } else if !local.isEmpty {
+        directoryLabel
+        ForEach(local) { row($0) }
+      }
+      if local.isEmpty && (!channels.isEmpty || !loadError.isEmpty) {
+        Text("暂无匹配的目录频道。").font(.footnote).foregroundStyle(palette.muted)
+      }
+    }
+  }
+
+  private var directoryLabel: some View {
+    Text("社区目录 · 线路未验证").font(.caption).foregroundStyle(palette.muted)
+      .padding(.horizontal, 4)
+  }
+
+  @ViewBuilder private var loading: some View {
+    if channels.isEmpty && loadError.isEmpty {
+      ProgressView("加载频道目录…").font(.caption).padding(.vertical, 8)
+    } else if channels.isEmpty {
+      Button("目录加载失败，重试") { attempt += 1 }.font(.caption)
+    }
+  }
+
+  private func row(_ source: Source) -> some View {
+    SourceRow(source: source, category: source.country.map(TVDirectoryCatalog.regionName) ?? "", compact: true) {
+      onPlay(source)
     }
   }
 }

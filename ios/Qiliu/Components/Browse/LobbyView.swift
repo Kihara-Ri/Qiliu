@@ -8,6 +8,7 @@ struct LobbyView: View {
   @Environment(\.accessibilityReduceMotion) var reduced
   @Binding var input: String
   @Binding var error: String
+  @Binding var channels: [Source]
   var focus: FocusState<Bool>.Binding
   let anchorHits: [AnchorHit]
   let anchorFailures: [String]
@@ -42,10 +43,13 @@ struct LobbyView: View {
           } else if !error.isEmpty {
             Text(error).font(.footnote).foregroundStyle(palette.danger)
           } else {
+            if !OfficialTVEntry.search(trimmed).isEmpty { TVSearchSection(channels: $channels, query: trimmed, onPlay: onPlay) }
             AnchorResults(hits: anchorHits, failures: anchorFailures, searching: searchingAnchors, limit: 6, onRetry: onRetrySearch, onPlay: onPlayHit)
+            if OfficialTVEntry.search(trimmed).isEmpty { TVSearchSection(channels: $channels, query: trimmed, onPlay: onPlay) }
           }
         }
 
+        if trimmed.isEmpty {
         VStack(alignment: .leading, spacing: 8) {
           HStack {
             Text(quickTitle)
@@ -69,6 +73,7 @@ struct LobbyView: View {
           }
         }
         .animation(reduced ? nil : .smooth(duration: 0.3), value: quickItems.map(\.id))
+        }
       }
       .frame(maxWidth: 500, alignment: .leading)
       .padding(.horizontal, 24)

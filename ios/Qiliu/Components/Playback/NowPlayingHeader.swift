@@ -47,6 +47,7 @@ struct NowPlayingHeader: View {
         Spacer(minLength: 4)
       }
       LiveAlertBell(source: current)
+      if !TVCustomSources.isCustom(current) {
       Button {
         model.toggle(current)
       } label: {
@@ -57,6 +58,7 @@ struct NowPlayingHeader: View {
           .frame(width: docked ? 44 : 40, height: docked ? 44 : 40)
       }
       .accessibilityLabel(isSaved ? "取消收藏" : "收藏当前直播")
+      }
 
       if docked, let onOpenSettings {
         CircleIconButton(systemName: "gearshape.fill", label: "打开设置", iconSize: 17, action: onOpenSettings)

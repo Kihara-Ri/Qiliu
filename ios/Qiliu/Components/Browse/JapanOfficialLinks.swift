@@ -32,19 +32,10 @@ struct JapanOfficialLinks: View {
         .font(.caption)
         .foregroundStyle(palette.muted)
         .fixedSize(horizontal: false, vertical: true)
-      official("テレビ東京", subtitle: "官方实时配信说明与节目表", url: "https://www.tv-tokyo.co.jp/tx-realtime/")
-      Divider()
-      official("TVer 民放五大台", subtitle: "日本テレビ、テレビ朝日、TBS、テレビ東京、フジテレビ",
-        url: "https://tver.jp/live")
-      Divider()
-        official("TOKYO MX", subtitle: "官方配信列表，部分新闻与节目",
-          url: "https://s.mxtv.jp/stream/")
-        Divider()
-        official("ウェザーニュース LiVE", subtitle: "官方 24 小时天气与防灾直播",
-          url: "https://weathernews.jp/wnl/")
-        Divider()
-        official("NHK WORLD-JAPAN", subtitle: "国际版英语节目，官方免费 App；并非国内 NHK 総合",
-          url: "https://apps.apple.com/jp/app/nhk-world-japan/id350732480")
+        ForEach(OfficialTVEntry.japan) { entry in
+          OfficialTVLinkRow(entry: entry)
+          if entry.id != OfficialTVEntry.japan.last?.id { Divider() }
+        }
       }
     }
     .onAppear { expanded = showDetails }
@@ -55,8 +46,14 @@ struct JapanOfficialLinks: View {
     .padding(.bottom, 8)
   }
 
-  private func official(_ title: String, subtitle: String, url: String) -> some View {
-    Link(destination: URL(string: url)!) {
+}
+
+struct OfficialTVLinkRow: View {
+  @Environment(\.qiliuPalette) var palette
+  let entry: OfficialTVEntry
+
+  var body: some View {
+    Link(destination: entry.url) {
       HStack(spacing: 10) {
         Image(systemName: "play.rectangle")
           .font(.system(size: 17, weight: .medium))
@@ -64,8 +61,8 @@ struct JapanOfficialLinks: View {
           .frame(width: 32, height: 36)
           .background(palette.accentSoft, in: RoundedRectangle(cornerRadius: 8))
         VStack(alignment: .leading, spacing: 3) {
-          Text(title).font(.subheadline.weight(.medium)).foregroundStyle(palette.ink)
-          Text(subtitle).font(.caption).foregroundStyle(palette.muted)
+          Text(entry.title).font(.subheadline.weight(.medium)).foregroundStyle(palette.ink)
+          Text(entry.subtitle).font(.caption).foregroundStyle(palette.muted)
             .fixedSize(horizontal: false, vertical: true)
         }
         Spacer(minLength: 4)
@@ -76,5 +73,6 @@ struct JapanOfficialLinks: View {
     }
     .buttonStyle(.plain)
     .accessibilityHint("在系统浏览器或官方应用打开")
+    .accessibilityIdentifier(entry.id)
   }
 }

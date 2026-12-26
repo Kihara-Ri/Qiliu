@@ -55,6 +55,7 @@ struct SourceRow: View {
 
       LiveAlertBell(source: source)
 
+      if !TVCustomSources.isCustom(source) {
       Button {
         model.toggle(source)
       } label: {
@@ -65,6 +66,7 @@ struct SourceRow: View {
           .frame(width: 44, height: 44)
       }
       .accessibilityLabel(isSaved ? "取消收藏" : "收藏频道")
+      }
     }
     .padding(.horizontal, 8)
     .background(

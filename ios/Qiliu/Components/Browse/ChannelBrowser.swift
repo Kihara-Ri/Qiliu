@@ -10,6 +10,7 @@ struct ChannelBrowser: View {
   @Binding var listTab: Int
   @Binding var channels: [Source]
   @Binding var filters: ChannelFilters
+  @Binding var tvPage: TVDirectoryPage
   var focus: FocusState<Bool>.Binding
   /// 抽屉收起时为 false：不挂载输入框，收藏也不再轮询开播状态。
   let mounted: Bool
@@ -51,7 +52,7 @@ struct ChannelBrowser: View {
 
       if isKeywordSearch {
         SearchResults(
-          query: trimmed, hits: anchorHits, failures: anchorFailures, searching: searchingAnchors, channels: channels, onRetry: onRetrySearch,
+          query: trimmed, hits: anchorHits, failures: anchorFailures, searching: searchingAnchors, channels: $channels, preferTelevision: listTab == 1, onRetry: onRetrySearch,
           onPlay: onPlay, onPlayHit: onPlayHit)
       } else {
         Picker("选台列表", selection: $listTab) {
@@ -72,7 +73,7 @@ struct ChannelBrowser: View {
             FavoriteList(active: mounted, onPlay: onPlay)
           }
         } else {
-          TVChannelList(channels: $channels, filters: $filters, onPlay: onPlay)
+          TVChannelList(channels: $channels, filters: $filters, page: $tvPage, onPlay: onPlay)
         }
       }
     }

@@ -120,4 +120,69 @@ final class ViewerTests: XCTestCase {
     // No external page or media is opened by this test.
   }
 
+  @MainActor func testTVHomeCountriesFavoritesAndCustomSource() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-tvNavigationFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let tv = app.segmentedControls.firstMatch.buttons["电视"]
+    XCTAssertTrue(tv.waitForExistence(timeout: 12))
+    tv.tap()
+    let all = app.buttons["allTVCountries"]
+    XCTAssertTrue(all.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["American Fixture"].exists)
+    let homeShot = XCTAttachment(screenshot: app.screenshot())
+    homeShot.name = "常用电视首页"
+    homeShot.lifetime = .keepAlways
+    add(homeShot)
+    all.tap()
+    let us = app.buttons["allTVRegion-US"]
+    XCTAssertTrue(us.waitForExistence(timeout: 5))
+    if !us.isHittable { app.swipeUp() }
+    us.tap()
+    let american = app.buttons["American Fixture"]
+    XCTAssertTrue(american.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["French Fixture"].exists)
+    app.buttons["收藏频道"].firstMatch.tap()
+    app.buttons["tvDirectoryHome"].tap()
+    XCTAssertTrue(american.waitForExistence(timeout: 4))
+
+    let manage = app.buttons["manageCustomTV"]
+    for _ in 0..<5 where !manage.isHittable { app.swipeUp() }
+    XCTAssertTrue(manage.waitForExistence(timeout: 4))
+    manage.tap()
+    let add = app.buttons["addCustomTV"]
+    XCTAssertTrue(add.waitForExistence(timeout: 5))
+    add.tap()
+    let name = app.textFields["customTVName"]
+    XCTAssertTrue(name.waitForExistence(timeout: 4))
+    name.tap()
+    name.typeText("Local Fixture")
+    let address = app.textFields["customTVAddress"]
+    address.tap()
+    address.typeText("https://example.invalid/live.m3u8")
+    app.buttons["saveCustomTV"].tap()
+    XCTAssertTrue(app.staticTexts["Local Fixture"].waitForExistence(timeout: 5))
+    app.buttons["完成"].tap()
+    XCTAssertTrue(app.buttons["allTVCountries"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["关闭开播提醒"].exists)
+  }
+
+  @MainActor func testTVSearchBeforeOpeningDirectory() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-tvNavigationFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let address = app.textFields["address"]
+    XCTAssertTrue(address.waitForExistence(timeout: 10))
+    address.tap()
+    address.typeText("TV Tokyo")
+    XCTAssertTrue(app.staticTexts["テレビ東京"].waitForExistence(timeout: 8))
+    XCTAssertFalse(app.buttons["TV Tokyo"].exists)
+    let searchShot = XCTAttachment(screenshot: app.screenshot())
+    searchShot.name = "电视东京官方搜索"
+    searchShot.lifetime = .keepAlways
+    add(searchShot)
+  }
+
 }

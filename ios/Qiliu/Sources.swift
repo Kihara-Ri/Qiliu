@@ -9,6 +9,7 @@ struct Source: Codable, Identifiable, Equatable {
   var country: String?
   var categories: [String]?
   var languages: [String]?
+  var aliases: [String]?
 
   static func parse(_ input: String) throws -> Source {
     var value = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -74,7 +75,10 @@ struct Source: Codable, Identifiable, Equatable {
             "https://ldncctvwbcdtxy.liveplay.myqcloud.com/ldncctvwbcd/cdrmld\(slug)_1/index.m3u8")!
       ],
       avatar: ChannelLogoSelection.builtin[slug == "cctv1" ? "CCTV1.cn" : "CCTV13.cn"],
-      country: "CN", categories: [slug == "cctv1" ? "general" : "news"], languages: ["zho"])
+      country: "CN", categories: [slug == "cctv1" ? "general" : "news"], languages: ["zho"],
+      aliases: slug == "cctv1"
+        ? ["CCTV-1", "中央电视台综合频道", "中央一套", "央视一套", "央视综合", "央视1", "中央1"]
+        : ["CCTV-13", "中央电视台新闻频道", "中央新闻频道", "央视新闻", "央视13", "中央13"])
   }
 }
 
@@ -89,6 +93,7 @@ enum Directory {
     let is_nsfw: Bool
     let closed: String?
     let categories: [String]?
+    let alt_names: [String]?
   }
   private struct Feed: Decodable {
     let channel: String
@@ -135,7 +140,7 @@ enum Directory {
       return Source(
         title: channel.name + " · " + channel.country, id: "iptv:" + channel.id, lines: lines,
         country: channel.country, categories: channel.categories,
-        languages: languages[channel.id]?.sorted())
+        languages: languages[channel.id]?.sorted(), aliases: channel.alt_names)
     }
   }
 }
