@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: macos-15-intel # same macOS release; avoid ARM runner capacity delays
     timeout-minutes: 25
 
     steps:
