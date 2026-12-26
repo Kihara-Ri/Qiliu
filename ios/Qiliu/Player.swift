@@ -19,7 +19,6 @@ final class Playback: ObservableObject {
   @Published private(set) var displayReady = false
   @Published private(set) var videoLayerRevision = 0
   @Published var diagnosticsOpen = false
-  @Published var officialTVChannel: TVCCTVOfficialChannel?
   @Published private(set) var index = 0
   @Published var isPaused = false
   @Published private(set) var favorites: [Source]
@@ -99,7 +98,7 @@ final class Playback: ObservableObject {
       statuses = Dictionary(uniqueKeysWithValues: favorites.map { ($0.id, "未开播") })
       return
     }
-    if args.contains("-uiTest"), args.contains("-cctvOfficialFixture") {
+    if args.contains("-uiTest"), args.contains("-cctvPlaybackFailureFixture") {
       current = Source.tv[0]
       failed = true
       message = "未观察到视频画面"
@@ -214,19 +213,6 @@ final class Playback: ObservableObject {
     )
   }
 
-  func openOfficialTV(_ channel: TVCCTVOfficialChannel) {
-    session?.cancel()
-    session = nil
-    manifestTask?.cancel()
-    player.pause()
-    player.replaceCurrentItem(with: nil)
-    compatibilityDriver.stop()
-    activeEngine = .native
-    isPaused = true
-    syncPresence()
-    officialTVChannel = channel
-  }
-
   func setPaused(_ paused: Bool) {
     if activeEngine == .compatibility, compatibilityDriver.activeID != nil {
       compatibilityDriver.setPaused(paused)
@@ -299,7 +285,6 @@ final class Playback: ObservableObject {
       return
     }
     let source = TVPublicSources.preferred(resolvedSource)
-    officialTVChannel = nil
     let wanted = quality ?? (source.id == current?.id ? selected : "")
     let useCompatibility = compatibilityAvailable && TVDirectoryCatalog.isTV(source)
       && (preferCompatibility ?? (source.id == current?.id && activeEngine == .compatibility))

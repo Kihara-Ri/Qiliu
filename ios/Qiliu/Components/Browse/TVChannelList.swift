@@ -153,7 +153,7 @@ struct TVChannelList: View {
       let curated = TVDirectoryCatalog.excluding(Source.tv + TVPublicSources.channels.filter { $0.country == "CN" }, shown: favorites + recentTV)
       if !curated.isEmpty {
         sectionHeader("精选电视", icon: "tv")
-        VStack(spacing: 1) { ForEach(curated) { row($0) }; CCTVInternationalRow() }
+        VStack(spacing: 1) { ForEach(curated) { row($0) } }
       }
 
       if favorites.isEmpty && recentTV.isEmpty {
@@ -293,11 +293,8 @@ struct TVChannelList: View {
         let cctv = local.filter { TVDirectoryCatalog.identity($0).localizedCaseInsensitiveContains("channel:cctv") }
         let news = TVDirectoryCatalog.excluding(local.filter { $0.categories?.contains("news") == true }, shown: cctv)
         let others = TVDirectoryCatalog.excluding(local, shown: cctv + news)
-        if !cctv.isEmpty || ((filters.language.isEmpty || filters.language == "zho") && (filters.category.isEmpty || filters.category == "general")) {
+        if !cctv.isEmpty {
           sectionHeader("央视", icon: "tv"); ForEach(cctv) { row($0) }
-          if (filters.language.isEmpty || filters.language == "zho") && (filters.category.isEmpty || filters.category == "general") {
-            CCTVInternationalRow()
-          }
         }
         if !news.isEmpty { sectionHeader("新闻", icon: "newspaper"); ForEach(news) { row($0) } }
         if !others.isEmpty { sectionHeader("地方与其他频道", icon: "list.bullet"); ForEach(others) { row($0) } }

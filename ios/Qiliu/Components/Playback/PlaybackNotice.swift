@@ -41,17 +41,6 @@ struct PlaybackNotice: View {
           .lineLimit(2)
           .frame(maxWidth: 280)
 
-        if !model.failed, let source = model.current, let official = TVCCTVOfficialChannel.forSource(source) {
-          Button {
-            model.openOfficialTV(official)
-          } label: {
-            Label("切换官方播放器", systemImage: "play.rectangle")
-              .font(.system(size: compact ? 12 : 14, weight: .semibold))
-          }
-          .buttonStyle(.borderedProminent)
-          .accessibilityIdentifier("switchCCTVOfficial")
-        }
-
         if model.failed, let source = model.current {
           HStack(spacing: compact ? 5 : 10) {
             if model.compatibilityAvailable && TVDirectoryCatalog.isTV(source) {
@@ -59,16 +48,6 @@ struct PlaybackNotice: View {
                 .buttonStyle(.borderedProminent)
                 .foregroundStyle(palette.onAccent)
                 .accessibilityIdentifier("switchCompatibilityEngine")
-              if let official = TVCCTVOfficialChannel.forSource(source) {
-                Button("官方播放") { model.openOfficialTV(official) }
-                  .buttonStyle(.bordered)
-                  .accessibilityIdentifier("switchCCTVOfficial")
-              }
-            } else if let official = TVCCTVOfficialChannel.forSource(source) {
-              Button("官方播放器") { model.openOfficialTV(official) }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(palette.onAccent)
-                .accessibilityIdentifier("switchCCTVOfficial")
             } else {
               Button("立即重试") { model.play(source) }
                 .buttonStyle(.borderedProminent)

@@ -23,8 +23,8 @@ enum TVPublicSources {
     // Old catalog bookmarks may store a stale mirror instead of the
     // corresponding broadcaster route. Use the exact channel identity,
     // not a title match; manual custom entries remain untouched.
-    if let channel = TVCCTVOfficialChannel.forSource(source), channel != .cctv4,
-      let canonical = Source.tv.first(where: { TVCCTVOfficialChannel.forSource($0) == channel }) {
+    if let channelID = ChannelLogoSelection.catalogID(source.id)?.lowercased(),
+      let canonical = Source.tv.first(where: { ChannelLogoSelection.catalogID($0.id)?.lowercased() == channelID }) {
       return canonical
     }
     guard let official = channels.first(where: { $0.id == source.id }) else { return source }

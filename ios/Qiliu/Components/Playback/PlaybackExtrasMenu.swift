@@ -30,11 +30,6 @@ struct PlaybackExtrasMenu: View {
           Label(model.activeEngine == .compatibility ? "切换 AVPlayer" : "切换兼容内核", systemImage: "film.stack")
         }
       }
-      if let official = TVCCTVOfficialChannel.forSource(current) {
-        Button { model.openOfficialTV(official) } label: {
-          Label("切换官方播放器", systemImage: "play.rectangle")
-        }
-      }
       Button { model.diagnosticsOpen = true } label: {
         Label("线路诊断", systemImage: "stethoscope")
       }
