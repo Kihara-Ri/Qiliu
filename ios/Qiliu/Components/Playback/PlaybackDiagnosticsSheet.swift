@@ -60,7 +60,7 @@ struct PlaybackDiagnosticsSheet: View {
   private func reportRow(_ report: LineDiagnosis) -> some View {
     VStack(alignment: .leading, spacing: 6) {
       HStack {
-        Text("线路 \(report.line)").font(.caption.weight(.semibold))
+        Text(report.qualityLabel.map { "画质 " + $0 } ?? "线路 \(report.line)").font(.caption.weight(.semibold))
         Spacer()
         Text(report.host).font(.caption2).lineLimit(1).truncationMode(.middle)
       }

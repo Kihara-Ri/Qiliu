@@ -8,6 +8,7 @@ final class Playback: ObservableObject {
   @Published private(set) var message = ""
   @Published private(set) var failed = false
   @Published private(set) var lines = [URL]()
+  @Published private(set) var lineQualityIDs = [String]()
   @Published private(set) var lineDiagnostics = [LineDiagnosis]()
   @Published private(set) var manifestDiagnostics = [LineDiagnosis]()
   @Published private(set) var resolutionDiagnostic: PlaybackDiagnosis?
@@ -249,16 +250,18 @@ final class Playback: ObservableObject {
     current = source
     index = 0
     lines = []
+    lineQualityIDs = []
     failed = false
     message = "正在连接…"
     syncPresence()
     session = Task {
       do {
         let isHuya = source.id.hasPrefix("https://www.huya.com/")
+        let isCCTV = source.id.hasPrefix("https://tv.cctv.com/")
         var renewals = 0
         var first = start
         var lastRecovery = Date.distantPast
-        let limit = isHuya ? 4 : 1
+        let limit = isHuya ? 4 : isCCTV ? 0 : 1
         while renewals <= limit {
           try Task.checkCancellation()
           let resolved = try await Resolver.resolve(source, quality: wanted)
@@ -271,11 +274,20 @@ final class Playback: ObservableObject {
           if !wanted.isEmpty && selected != wanted { notice = "该画质暂不可用，已使用平台返回的画质" }
           current = saved
           lines = resolved.lines
+          lineQualityIDs = resolved.lineQualityIDs
           syncPresence()
           for offset in 0..<min(lines.count, 5) {
             try Task.checkCancellation()
             index = (first + offset) % lines.count
-            message = "正在连接线路 \(index + 1)…"
+            if lineQualityIDs.indices.contains(index) {
+              let nextQuality = lineQualityIDs[index]
+              if selected != nextQuality { notice = "画面未正常加载，尝试其他已公布画质" }
+              selected = nextQuality
+              message = "正在连接 " + (options.first(where: { $0.id == selected })?.label ?? "画质") + "…"
+            } else {
+              message = "正在连接线路 \(index + 1)…"
+            }
+            syncPresence()
             let progressed = try await watch(lines[index], source: saved, replay: resolved.replay)
             // After an established Huya stream stops, refetch the public HLS URLs
             // before trying other CDNs with the same stale lease.
@@ -322,7 +334,8 @@ final class Playback: ObservableObject {
   }
 
   private func beginLine(_ url: URL) -> UUID {
-    let report = LineDiagnosis(line: index + 1, host: url.host ?? "未知来源", result: .connecting)
+    let report = LineDiagnosis(line: index + 1, host: url.host ?? "未知来源", result: .connecting,
+      qualityLabel: qualityLabel(forLine: index))
     lineDiagnostics.append(report)
     if lineDiagnostics.count > 24 { lineDiagnostics.removeFirst(lineDiagnostics.count - 24) }
     return report.id
@@ -334,9 +347,16 @@ final class Playback: ObservableObject {
     if let frame { lineDiagnostics[index].observedFrame = frame }
   }
 
+  func qualityLabel(forLine index: Int) -> String? {
+    guard lineQualityIDs.indices.contains(index) else { return nil }
+    return options.first(where: { $0.id == lineQualityIDs[index] })?.label
+  }
+
   func inspectManifests() {
     guard let source = current, !probingManifests else { return }
-    let candidates = Array((lines.isEmpty ? source.lines : lines).prefix(5).enumerated())
+    let candidates = Array((lines.isEmpty ? source.lines : lines).prefix(5).enumerated()).map {
+      ($0.offset, $0.element, qualityLabel(forLine: $0.offset))
+    }
     guard !candidates.isEmpty else { return }
     manifestTask?.cancel()
     manifestDiagnostics = []
@@ -346,10 +366,10 @@ final class Playback: ObservableObject {
         if !Task.isCancelled && current?.id == source.id { probingManifests = false }
       }
       await withTaskGroup(of: LineDiagnosis.self) { group in
-        for (offset, url) in candidates {
+        for (offset, url, label) in candidates {
           group.addTask {
             LineDiagnosis(line: offset + 1, host: url.host ?? "未知来源",
-              result: await ManifestDiagnosticProbe.inspect(url))
+              result: await ManifestDiagnosticProbe.inspect(url), qualityLabel: label)
           }
         }
         for await report in group {
@@ -388,6 +408,8 @@ final class Playback: ObservableObject {
     try Task.checkCancellation()
     let reportID = beginLine(url)
     if isHuya { item.preferredForwardBufferDuration = 5 }
+    let isCCTV = source.id.hasPrefix("https://tv.cctv.com/")
+    var videoEvidence = VideoStartupEvidence()
     // An audio clock alone must not mark a Huya video session as successful.
     var startupProbe: AVPlayerItemVideoOutput? =
       isHuya ? AVPlayerItemVideoOutput(pixelBufferAttributes: nil) : nil
@@ -521,6 +543,19 @@ final class Playback: ObservableObject {
       if time.isFinite && time > 0
         && (!previous.isFinite || time - previous >= 0.1 || previous - time > 1)
       {
+        videoEvidence.observe(frame: observedFrame, advancing: !isPaused, interval: 0.4)
+        if isCCTV && !videoEvidence.ready {
+          // A playing audio clock is not a usable TV picture. Keep the
+          // connecting state and try the next advertised rendition if needed.
+          if videoEvidence.advancingWithoutFrame <= 0.5 { updateLine(reportID, .clockAdvanced) }
+          if videoEvidence.missingVideo {
+            outcome = .videoMissing
+            break
+          }
+          previous = time
+          stalled = 0
+          continue
+        }
         if !started {
           started = true
           if !observedFrame { updateLine(reportID, .clockAdvanced) }

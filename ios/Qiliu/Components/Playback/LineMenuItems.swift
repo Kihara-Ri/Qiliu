@@ -8,12 +8,13 @@ struct LineMenuItems: View {
   var body: some View {
     ForEach(model.lines.indices, id: \.self) { i in
       Button {
-        model.play(current, start: i)
+        if model.lineQualityIDs.indices.contains(i) { model.play(current, quality: model.lineQualityIDs[i]) }
+        else { model.play(current, start: i) }
       } label: {
         if i == model.index {
-          Label("线路 \(i + 1)", systemImage: "checkmark")
+          Label(model.qualityLabel(forLine: i) ?? "线路 \(i + 1)", systemImage: "checkmark")
         } else {
-          Text("线路 \(i + 1)")
+          Text(model.qualityLabel(forLine: i) ?? "线路 \(i + 1)")
         }
       }
     }
