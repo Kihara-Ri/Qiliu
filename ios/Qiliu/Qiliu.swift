@@ -50,9 +50,8 @@ struct Viewer: View {
   @AppStorage("gearX") private var gearX = 1.0
   @AppStorage("gearY") private var gearY = 0.0
   @State private var moving = false
-  private var accent: Color {
-    ice ? Color(red: 0.56, green: 0.81, blue: 1) : Color(red: 0.99, green: 0.75, blue: 0.59)
-  }
+  private var palette: QiliuPalette { QiliuPalette(ice: ice) }
+  private var accent: Color { palette.accent }
   @AppStorage("panelAlpha") private var panelAlpha = 0.9
   @AppStorage("gearAlpha") private var gearAlpha = 1.0
   @AppStorage("idleAlpha") private var idleAlpha = 0.25
@@ -129,11 +128,11 @@ struct Viewer: View {
         if !scaleToast.isEmpty && !phonePortrait {
           Text(scaleToast)
             .font(.footnote.weight(.medium))
-            .foregroundStyle(.white)
+            .foregroundStyle(palette.ink)
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(.ultraThinMaterial, in: Capsule())
-            .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            .overlay(Capsule().stroke(palette.line, lineWidth: 1))
             .padding(.top, 22)
             .transition(.opacity)
             .allowsHitTesting(false)
@@ -146,7 +145,7 @@ struct Viewer: View {
             Color.black.opacity(0.56)
               .ignoresSafeArea()
               .onTapGesture { revealSettings(false) }
-            settingsModal(wide: true, size: geo.size)
+            settingsModal(size: geo.size)
           }
           .transition(.opacity)
           .zIndex(10)
@@ -345,7 +344,7 @@ struct Viewer: View {
         HStack {
           Text("想看什么？")
             .font(.system(size: 24, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(palette.ink)
           Spacer()
           Button {
             revealSettings(true)
@@ -353,7 +352,7 @@ struct Viewer: View {
             Image(systemName: "gearshape.fill")
               .font(.system(size: 18, weight: .medium))
               .frame(width: 44, height: 44)
-              .background(Color.white.opacity(0.09), in: Circle())
+              .background(palette.fill, in: Circle())
           }
           .accessibilityLabel("打开设置")
           .accessibilityIdentifier("gear")
@@ -366,7 +365,7 @@ struct Viewer: View {
       // Always-visible channel browser below video (Search/Paste + Favorites/TV)
       channelBrowser(mounted: !settingsOpen)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(white: 0.07))
+        .background(palette.ground)
     }
     .allowsHitTesting(!settingsOpen)
     .accessibilityHidden(settingsOpen)
@@ -381,7 +380,7 @@ struct Viewer: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(cleanTitle(current.title))
           .font(.system(size: 15.5, weight: .semibold))
-          .foregroundStyle(.white)
+          .foregroundStyle(palette.ink)
           .lineLimit(1)
         HStack(spacing: 8) {
           Text(statusText)
@@ -397,7 +396,7 @@ struct Viewer: View {
       } label: {
         Image(systemName: saved ? "bookmark.fill" : "bookmark")
           .font(.system(size: 17))
-          .foregroundStyle(saved ? accent : .white.opacity(0.85))
+          .foregroundStyle(saved ? accent : palette.ink.opacity(0.85))
           .frame(width: 44, height: 44)
       }
       .accessibilityLabel(saved ? "取消收藏" : "收藏当前直播")
@@ -407,105 +406,44 @@ struct Viewer: View {
       } label: {
         Image(systemName: "gearshape.fill")
           .font(.system(size: 17))
-          .foregroundStyle(.white.opacity(0.85))
+          .foregroundStyle(palette.ink.opacity(0.85))
           .frame(width: 44, height: 44)
-          .background(Color.white.opacity(0.08), in: Circle())
+          .background(palette.fill, in: Circle())
       }
       .accessibilityLabel("打开设置")
       .accessibilityIdentifier("gear")
     }
     .padding(.horizontal, 14)
     .padding(.vertical, 10)
-    .background(Color(white: 0.09))
+    .background(palette.panel)
     .overlay(alignment: .bottom) {
-      Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
+      Rectangle().fill(palette.line).frame(height: 1)
     }
   }
 
+  /// 竖屏画面上的控制条。375 pt 宽也放得下：只留暂停、静音、画质和全屏，
+  /// 线路、播放数据和重连这些偶尔才用的操作收进「⋯」菜单。
   private func portraitVideoBar(_ current: Source) -> some View {
     HStack(spacing: 4) {
-      Button {
-        togglePlayPause()
-      } label: {
-        Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
-          .font(.system(size: 18))
-          .frame(width: 42, height: 42)
-      }
-      .accessibilityLabel(model.isPaused ? "继续播放" : "暂停")
-
-      Button {
-        wakeHud()
-        model.muted.toggle()
-      } label: {
-        Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-          .font(.system(size: 16))
-          .frame(width: 42, height: 42)
-      }
-      .accessibilityLabel(model.muted ? "取消静音" : "静音")
+      playPauseButton(size: 42)
+      muteButton(size: 42)
 
       Spacer(minLength: 4)
 
       if !model.options.isEmpty {
-        let currentLabel = cleanQualityLabel(
-          model.options.first(where: { $0.id == model.selected })?.label ?? "自动"
-        )
-        Menu {
-          Button("自动") { model.play(current, quality: "") }
-          ForEach(model.options) { opt in
-            Button(cleanQualityLabel(opt.label)) {
-              model.play(current, quality: opt.id)
-            }
-          }
-        } label: {
-          Text(currentLabel)
-            .font(.system(size: 13.5, weight: .medium))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-        }
-        .accessibilityIdentifier("quality")
+        qualityMenu(current, fontSize: 13.5, height: 36)
       }
 
-      if model.lines.count > 1 {
-        Menu {
-          ForEach(model.lines.indices, id: \.self) { i in
-            Button("线路 \(i + 1)") {
-              model.play(current, start: i)
-            }
-          }
-        } label: {
-          Text("线路 \(model.index + 1)")
-            .font(.system(size: 13.5, weight: .medium))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .frame(height: 36)
-        }
-      }
-
-      if model.hasDetails {
-        Button {
-          wakeHud()
-          withAnimation(reduced ? nil : .easeOut(duration: 0.2)) {
-            statsOpen.toggle()
-          }
-        } label: {
-          Image(systemName: "waveform.path.ecg")
-            .font(.system(size: 16))
-            .foregroundStyle(statsOpen ? accent : .white)
-            .frame(width: 42, height: 42)
-        }
-        .accessibilityLabel("播放数据")
-      }
-
-      Button {
-        wakeHud()
-        model.play(current)
+      Menu {
+        playbackExtras(current)
       } label: {
-        Image(systemName: "arrow.clockwise")
-          .font(.system(size: 15, weight: .medium))
+        Image(systemName: "ellipsis")
+          .font(.system(size: 16, weight: .semibold))
+          .foregroundStyle(statsOpen ? accent : palette.ink)
           .frame(width: 42, height: 42)
       }
-      .accessibilityLabel("重连")
+      .accessibilityLabel("更多播放选项")
+      .accessibilityIdentifier("more")
 
       Button {
         requestOrientation(.landscapeRight)
@@ -516,7 +454,151 @@ struct Viewer: View {
       }
       .accessibilityLabel("横屏全屏")
     }
-    .foregroundStyle(.white)
+    .foregroundStyle(palette.ink)
+  }
+
+  // MARK: - Shared Playback Controls (Portrait Bar & Cinema Bar)
+
+  private func playPauseButton(size: CGFloat) -> some View {
+    Button {
+      togglePlayPause()
+    } label: {
+      Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
+        .font(.system(size: 18))
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: size, height: size)
+    }
+    .accessibilityLabel(model.isPaused ? "继续播放" : "暂停")
+  }
+
+  private func muteButton(size: CGFloat) -> some View {
+    Button {
+      wakeHud()
+      model.muted.toggle()
+    } label: {
+      Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        .font(.system(size: 16))
+        .contentTransition(.symbolEffect(.replace))
+        .frame(width: size, height: size)
+    }
+    .accessibilityLabel(model.muted ? "取消静音" : "静音")
+  }
+
+  private var currentQualityLabel: String {
+    cleanQualityLabel(model.options.first(where: { $0.id == model.selected })?.label ?? "自动")
+  }
+
+  private func qualityMenu(_ current: Source, fontSize: CGFloat, height: CGFloat) -> some View {
+    Menu {
+      Button("自动") { model.play(current, quality: "") }
+      ForEach(model.options) { opt in
+        Button {
+          model.play(current, quality: opt.id)
+        } label: {
+          if opt.id == model.selected {
+            Label(cleanQualityLabel(opt.label), systemImage: "checkmark")
+          } else {
+            Text(cleanQualityLabel(opt.label))
+          }
+        }
+      }
+    } label: {
+      Text(currentQualityLabel)
+        .font(.system(size: fontSize, weight: .medium))
+        .foregroundStyle(palette.ink.opacity(0.94))
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 10)
+        .frame(height: height)
+    }
+    .accessibilityLabel("画质")
+    .accessibilityValue(currentQualityLabel)
+    .accessibilityIdentifier("quality")
+  }
+
+  private func lineMenu(_ current: Source, fontSize: CGFloat, height: CGFloat) -> some View {
+    Menu {
+      lineItems(current)
+    } label: {
+      Text("线路 \(model.index + 1)")
+        .font(.system(size: fontSize, weight: .medium))
+        .foregroundStyle(palette.ink.opacity(0.94))
+        .lineLimit(1)
+        .fixedSize()
+        .padding(.horizontal, 10)
+        .frame(height: height)
+    }
+  }
+
+  @ViewBuilder
+  private func lineItems(_ current: Source) -> some View {
+    ForEach(model.lines.indices, id: \.self) { i in
+      Button {
+        model.play(current, start: i)
+      } label: {
+        if i == model.index {
+          Label("线路 \(i + 1)", systemImage: "checkmark")
+        } else {
+          Text("线路 \(i + 1)")
+        }
+      }
+    }
+  }
+
+  /// 「⋯」菜单里的次要操作。竖屏用菜单，横屏控制条地方够，仍各自单独放按钮。
+  @ViewBuilder
+  private func playbackExtras(_ current: Source) -> some View {
+    if model.lines.count > 1 {
+      Menu {
+        lineItems(current)
+      } label: {
+        Label("线路 \(model.index + 1)", systemImage: "arrow.triangle.branch")
+      }
+    }
+    if model.hasDetails {
+      Button {
+        toggleStats()
+      } label: {
+        Label(statsOpen ? "隐藏播放数据" : "显示播放数据", systemImage: "waveform.path.ecg")
+      }
+    }
+    Button {
+      wakeHud()
+      model.play(current)
+    } label: {
+      Label("重新连接", systemImage: "arrow.clockwise")
+    }
+  }
+
+  private func statsButton(size: CGFloat) -> some View {
+    Button {
+      toggleStats()
+    } label: {
+      Image(systemName: "waveform.path.ecg")
+        .font(.system(size: 16))
+        .foregroundStyle(statsOpen ? accent : palette.ink.opacity(0.92))
+        .frame(width: size, height: size)
+    }
+    .accessibilityLabel("播放数据")
+  }
+
+  private func reconnectButton(_ current: Source, size: CGFloat) -> some View {
+    Button {
+      wakeHud()
+      model.play(current)
+    } label: {
+      Image(systemName: "arrow.clockwise")
+        .font(.system(size: 15, weight: .medium))
+        .frame(width: size, height: size)
+    }
+    .accessibilityLabel("重连")
+  }
+
+  private func toggleStats() {
+    wakeHud()
+    withAnimation(reduced ? nil : .easeOut(duration: 0.2)) {
+      statsOpen.toggle()
+    }
   }
 
   // MARK: - Cinema Layout (iPhone Landscape & iPad)
@@ -647,7 +729,7 @@ struct Viewer: View {
         }
         .overlay {
           RoundedRectangle(cornerRadius: 22)
-            .stroke(Color.white.opacity(0.1), lineWidth: 1)
+            .stroke(palette.line, lineWidth: 1)
         }
         .modifier(
           DrawerMotion(
@@ -668,7 +750,7 @@ struct Viewer: View {
               .font(.system(size: 17, weight: .semibold))
               .frame(width: 44, height: 44)
               .background(.ultraThinMaterial, in: Circle())
-              .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+              .overlay(Circle().stroke(palette.line, lineWidth: 1))
           }
           .keyboardShortcut("i", modifiers: editing ? [.command, .shift] : [])
           .accessibilityLabel(listOpen ? "收起列表" : "打开列表")
@@ -682,7 +764,7 @@ struct Viewer: View {
               .rotationEffect(.degrees(settingsOpen ? 90 : 0))
               .frame(width: 44, height: 44)
               .background(.ultraThinMaterial, in: Circle())
-              .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+              .overlay(Circle().stroke(palette.line, lineWidth: 1))
           }
           .keyboardShortcut(",", modifiers: editing ? [.command, .shift] : [])
           .accessibilityLabel(settingsOpen ? "关闭设置" : "打开设置")
@@ -709,7 +791,7 @@ struct Viewer: View {
           revealSettings(true)
         }
         .buttonStyle(.borderedProminent)
-        .foregroundStyle(.black)
+        .foregroundStyle(palette.onAccent)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
       }
     }
@@ -722,7 +804,7 @@ struct Viewer: View {
       VStack(alignment: .leading, spacing: 18) {
         Text("想看什么？")
           .font(.system(size: 26, weight: .semibold))
-          .foregroundStyle(.white)
+          .foregroundStyle(palette.ink)
 
         HStack(spacing: 10) {
           Image(systemName: "magnifyingglass")
@@ -751,10 +833,10 @@ struct Viewer: View {
         }
         .padding(.horizontal, 14)
         .frame(height: 50)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .background(palette.fill, in: RoundedRectangle(cornerRadius: 14))
         .overlay(
           RoundedRectangle(cornerRadius: 14)
-            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+            .stroke(palette.line, lineWidth: 1)
         )
 
         if !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -767,23 +849,29 @@ struct Viewer: View {
               Spacer()
               Button("播放") { submit() }
                 .buttonStyle(.borderedProminent)
-                .foregroundStyle(.black)
+                .foregroundStyle(palette.onAccent)
             }
             .padding(12)
-            .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+            .background(palette.fill, in: RoundedRectangle(cornerRadius: 12))
           } else if !error.isEmpty {
-            Text(error).font(.footnote).foregroundStyle(.orange)
+            Text(error).font(.footnote).foregroundStyle(palette.danger)
           } else {
             anchorSearchSection(compact: true)
           }
         }
 
-        let quickItems = model.favorites.isEmpty ? Source.tv : Array(model.favorites.prefix(4))
+        // 优先收藏里现在能看的，没有就给电视频道（与桌面首页一致，最多 4 条）。
+        let watchable = model.favorites.filter { favoriteGroup($0) == .live }
+        let quickItems = watchable.isEmpty ? Array(Source.tv.prefix(4)) : Array(watchable.prefix(4))
+        let quickTitle =
+          !watchable.isEmpty
+          ? "收藏里现在能看的" : model.favorites.isEmpty ? "或者先看看电视" : "收藏暂时都没开播，先看看电视"
         VStack(alignment: .leading, spacing: 8) {
           HStack {
-            Text(model.favorites.isEmpty ? "或者先看看电视" : "收藏里现在能看的")
+            Text(quickTitle)
               .font(.footnote)
               .foregroundStyle(.secondary)
+              .contentTransition(.opacity)
             Spacer()
             Button(model.favorites.isEmpty ? "全部频道" : "全部收藏") {
               listTab = model.favorites.isEmpty ? 1 : 0
@@ -797,9 +885,11 @@ struct Viewer: View {
           VStack(spacing: 4) {
             ForEach(quickItems) { item in
               row(item, compact: true)
+                .transition(.opacity)
             }
           }
         }
+        .animation(reduced ? nil : .smooth(duration: 0.3), value: quickItems.map(\.id))
       }
       .frame(maxWidth: 500, alignment: .leading)
       .padding(.horizontal, 24)
@@ -808,6 +898,13 @@ struct Viewer: View {
       .frame(maxWidth: .infinity)
     }
     .scrollDismissesKeyboard(.immediately)
+    .task {
+      // 首页不挂载收藏列表，这里补查一次还没有状态的收藏，快捷入口才能按开播筛选。
+      for item in model.favorites where model.statuses[item.id] == nil {
+        if Task.isCancelled { return }
+        await model.refreshFavorite(item)
+      }
+    }
   }
 
   // MARK: - Top-left Now Playing Title (Cinema)
@@ -821,14 +918,14 @@ struct Viewer: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(cleanTitle(current.title))
           .font(.system(size: 15.5, weight: .semibold))
-          .foregroundStyle(.white)
+          .foregroundStyle(palette.ink)
           .lineLimit(1)
           .shadow(color: .black.opacity(0.55), radius: 4, y: 1)
         HStack(spacing: 8) {
           Text(statusText)
             .foregroundStyle(statusText == "正在看" ? accent : .secondary)
           Text(platformName(current))
-            .foregroundStyle(.white.opacity(0.75))
+            .foregroundStyle(palette.ink.opacity(0.75))
         }
         .font(.system(size: 12.5))
         .lineLimit(1)
@@ -839,7 +936,7 @@ struct Viewer: View {
       } label: {
         Image(systemName: saved ? "bookmark.fill" : "bookmark")
           .font(.system(size: 16))
-          .foregroundStyle(saved ? accent : .white.opacity(0.88))
+          .foregroundStyle(saved ? accent : palette.ink.opacity(0.88))
           .frame(width: 40, height: 40)
       }
       .accessibilityLabel(saved ? "取消收藏" : "收藏当前直播")
@@ -852,7 +949,7 @@ struct Viewer: View {
     ZStack {
       RadialGradient(
         colors: [
-          (model.failed ? Color.red : accent).opacity(0.12),
+          (model.failed ? palette.danger : accent).opacity(0.12),
           Color.clear,
         ],
         center: .center,
@@ -862,7 +959,7 @@ struct Viewer: View {
 
       VStack(spacing: compact ? 8 : 12) {
         ZStack {
-          OrbitalRing(active: !model.failed && !reduced, color: model.failed ? .red.opacity(0.45) : accent)
+          OrbitalRing(active: !model.failed && !reduced, color: model.failed ? palette.danger.opacity(0.45) : accent)
             .frame(width: compact ? 52 : 68, height: compact ? 52 : 68)
           if let current = model.current {
             faceView(current, size: compact ? 40 : 52)
@@ -871,7 +968,7 @@ struct Viewer: View {
 
         Text(model.failed ? "连接失败" : "正在连接直播")
           .font(.system(size: compact ? 16 : 20, weight: .semibold))
-          .foregroundStyle(.white)
+          .foregroundStyle(palette.ink)
 
         Text(humanizeMessage(model.message))
           .font(.system(size: compact ? 12.5 : 13.5))
@@ -884,7 +981,7 @@ struct Viewer: View {
           HStack(spacing: 10) {
             Button("立即重试") { model.play(source) }
               .buttonStyle(.borderedProminent)
-              .foregroundStyle(.black)
+              .foregroundStyle(palette.onAccent)
             if !compact {
               Button("看别的") { revealList(true) }
                 .buttonStyle(.bordered)
@@ -901,24 +998,8 @@ struct Viewer: View {
 
   private func controlBar(_ current: Source, showVolumeSlider: Bool, isPhoneLandscape: Bool) -> some View {
     HStack(spacing: 4) {
-      Button {
-        togglePlayPause()
-      } label: {
-        Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
-          .font(.system(size: 18))
-          .frame(width: 44, height: 44)
-      }
-      .accessibilityLabel(model.isPaused ? "继续播放" : "暂停")
-
-      Button {
-        wakeHud()
-        model.muted.toggle()
-      } label: {
-        Image(systemName: model.muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-          .font(.system(size: 16))
-          .frame(width: 44, height: 44)
-      }
-      .accessibilityLabel(model.muted ? "取消静音" : "静音")
+      playPauseButton(size: 44)
+      muteButton(size: 44)
 
       if showVolumeSlider {
         SlimVolumeSlider(value: $model.volume)
@@ -927,66 +1008,18 @@ struct Viewer: View {
       }
 
       if !model.options.isEmpty {
-        let currentLabel = cleanQualityLabel(
-          model.options.first(where: { $0.id == model.selected })?.label ?? "自动"
-        )
-        Menu {
-          Button("自动") { model.play(current, quality: "") }
-          ForEach(model.options) { opt in
-            Button(cleanQualityLabel(opt.label)) {
-              model.play(current, quality: opt.id)
-            }
-          }
-        } label: {
-          Text(currentLabel)
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(.white.opacity(0.94))
-            .padding(.horizontal, 12)
-            .frame(height: 40)
-        }
-        .accessibilityIdentifier("quality")
+        qualityMenu(current, fontSize: 14, height: 40)
       }
 
       if model.lines.count > 1 {
-        Menu {
-          ForEach(model.lines.indices, id: \.self) { i in
-            Button("线路 \(i + 1)") {
-              model.play(current, start: i)
-            }
-          }
-        } label: {
-          Text("线路 \(model.index + 1)")
-            .font(.system(size: 14, weight: .medium))
-            .foregroundStyle(.white.opacity(0.94))
-            .padding(.horizontal, 12)
-            .frame(height: 40)
-        }
+        lineMenu(current, fontSize: 14, height: 40)
       }
 
       if model.hasDetails {
-        Button {
-          wakeHud()
-          withAnimation(reduced ? nil : .easeOut(duration: 0.2)) {
-            statsOpen.toggle()
-          }
-        } label: {
-          Image(systemName: "waveform.path.ecg")
-            .font(.system(size: 16))
-            .foregroundStyle(statsOpen ? accent : .white.opacity(0.92))
-            .frame(width: 44, height: 44)
-        }
-        .accessibilityLabel("播放数据")
+        statsButton(size: 44)
       }
 
-      Button {
-        wakeHud()
-        model.play(current)
-      } label: {
-        Image(systemName: "arrow.clockwise")
-          .font(.system(size: 15, weight: .medium))
-          .frame(width: 44, height: 44)
-      }
-      .accessibilityLabel("重连")
+      reconnectButton(current, size: 44)
 
       if isPhoneLandscape {
         Button {
@@ -999,13 +1032,13 @@ struct Viewer: View {
         .accessibilityLabel("退出全屏")
       }
     }
-    .foregroundStyle(.white)
+    .foregroundStyle(palette.ink)
     .padding(.horizontal, 8)
     .padding(.vertical, 3)
     .background(.ultraThinMaterial, in: Capsule())
     .overlay(
       Capsule()
-        .stroke(Color.white.opacity(0.14), lineWidth: 1)
+        .stroke(palette.line, lineWidth: 1)
     )
     .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
   }
@@ -1018,14 +1051,14 @@ struct Viewer: View {
           .foregroundStyle(accent)
         Text(model.details)
           .font(.caption.monospacedDigit())
-          .foregroundStyle(.white.opacity(0.88))
+          .foregroundStyle(palette.ink.opacity(0.88))
           .frame(maxWidth: 320, alignment: .leading)
       }
       .padding(12)
       .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
       .overlay(
         RoundedRectangle(cornerRadius: 14)
-          .stroke(Color.white.opacity(0.12), lineWidth: 1)
+          .stroke(palette.line, lineWidth: 1)
       )
     }
   }
@@ -1069,7 +1102,7 @@ struct Viewer: View {
       }
       .padding(.horizontal, 12)
       .frame(height: 44)
-      .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+      .background(palette.fill, in: RoundedRectangle(cornerRadius: 12))
 
       let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
       if !trimmed.isEmpty, let parsed = try? Source.parse(trimmed) {
@@ -1092,15 +1125,15 @@ struct Viewer: View {
           .accessibilityLabel("仅收藏链接")
           Button("播放") { submit() }
             .buttonStyle(.borderedProminent)
-            .foregroundStyle(.black)
+            .foregroundStyle(palette.onAccent)
             .accessibilityIdentifier("play")
         }
         .padding(10)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        .background(palette.fill, in: RoundedRectangle(cornerRadius: 12))
       } else if !error.isEmpty {
         Text(error)
           .font(.footnote)
-          .foregroundStyle(.orange)
+          .foregroundStyle(palette.danger)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
 
@@ -1162,7 +1195,7 @@ struct Viewer: View {
               description: Text("轻点直播间或频道旁的书签即可收藏")
             )
           } else {
-            rows(model.favorites, isFavorites: true, active: mounted)
+            favoriteList(active: mounted)
           }
         } else {
           if !channels.isEmpty {
@@ -1197,9 +1230,7 @@ struct Viewer: View {
               (country.isEmpty || $0.country == country)
                 && (language.isEmpty || $0.languages?.contains(language) == true)
                 && (category.isEmpty || $0.categories?.contains(category) == true)
-            },
-            isFavorites: false,
-            active: mounted
+            }
           )
           .task(id: reload) {
             guard channels.isEmpty else { return }
@@ -1291,6 +1322,8 @@ struct Viewer: View {
           }
         }
       }
+      .scrollContentBackground(.hidden)
+      .background(palette.ground)
       .navigationTitle("设置")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -1309,7 +1342,7 @@ struct Viewer: View {
 
   private var accountAvatarView: some View {
     ZStack {
-      Circle().fill(Color.white.opacity(0.1))
+      Circle().fill(palette.fillStrong)
       if let url = accountAvatar {
         AsyncImage(url: url) { phase in
           switch phase {
@@ -1325,146 +1358,85 @@ struct Viewer: View {
     }
     .frame(width: 38, height: 38)
     .clipShape(Circle())
-    .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+    .overlay(Circle().stroke(palette.line, lineWidth: 1))
   }
 
   // MARK: - Independent 2-Column Settings Modal (iPad)
 
-  private func settingsModal(wide: Bool, size: CGSize) -> some View {
-    Group {
-      if wide {
-        HStack(spacing: 0) {
-          VStack(alignment: .leading, spacing: 4) {
-            Text("设置")
-              .font(.headline)
-              .padding(.horizontal, 10)
-              .padding(.bottom, 8)
-            ForEach(SettingsTab.allCases) { tab in
-              Button {
-                settingsTab = tab
-              } label: {
-                HStack(spacing: 9) {
-                  Image(systemName: tab.icon)
-                    .font(.system(size: 14))
-                    .foregroundStyle(settingsTab == tab ? accent : .secondary)
-                    .frame(width: 18)
-                  Text(tab.rawValue)
-                    .font(.system(size: 13.5, weight: settingsTab == tab ? .semibold : .medium))
-                  Spacer()
-                }
-                .padding(.horizontal, 10)
-                .frame(height: 36)
-                .background(
-                  settingsTab == tab ? Color.white.opacity(0.11) : Color.clear,
-                  in: RoundedRectangle(cornerRadius: 9)
-                )
-              }
-              .foregroundStyle(settingsTab == tab ? .white : .secondary)
-            }
-            Spacer()
-          }
-          .padding(14)
-          .frame(width: 164)
-          .background(Color.white.opacity(0.03))
-          .overlay(alignment: .trailing) {
-            Rectangle().fill(Color.white.opacity(0.08)).frame(width: 1)
-          }
-
-          VStack(spacing: 0) {
-            HStack {
-              Text(settingsTab.rawValue)
-                .font(.system(size: 15, weight: .semibold))
+  /// iPad 居中的双栏设置弹窗。iPhone 用系统表单（phoneSettingsSheet）。
+  private func settingsModal(size: CGSize) -> some View {
+    HStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text("设置")
+          .font(.headline)
+          .padding(.horizontal, 10)
+          .padding(.bottom, 8)
+        ForEach(SettingsTab.allCases) { tab in
+          Button {
+            settingsTab = tab
+          } label: {
+            HStack(spacing: 9) {
+              Image(systemName: tab.icon)
+                .font(.system(size: 14))
+                .foregroundStyle(settingsTab == tab ? accent : .secondary)
+                .frame(width: 18)
+              Text(tab.rawValue)
+                .font(.system(size: 13.5, weight: settingsTab == tab ? .semibold : .medium))
               Spacer()
-              Button {
-                revealSettings(false)
-              } label: {
-                Image(systemName: "xmark")
-                  .font(.system(size: 13, weight: .semibold))
-                  .foregroundStyle(.secondary)
-                  .frame(width: 34, height: 34)
-                  .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
-              }
-              .accessibilityLabel("关闭设置")
             }
-            .padding(.horizontal, 18)
-            .frame(height: 50)
-            .overlay(alignment: .bottom) {
-              Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-            }
-
-            ScrollView {
-              settingsPane(wide: true)
-                .padding(18)
-            }
+            .padding(.horizontal, 10)
+            .frame(height: 36)
+            .background(
+              settingsTab == tab ? palette.fillStrong : Color.clear,
+              in: RoundedRectangle(cornerRadius: 9)
+            )
           }
+          .foregroundStyle(settingsTab == tab ? palette.ink : .secondary)
         }
-        .frame(width: min(680, size.width - 48), height: min(470, size.height - 56))
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(
-          RoundedRectangle(cornerRadius: 18)
-            .stroke(Color.white.opacity(0.12), lineWidth: 1)
-        )
-        .shadow(color: .black.opacity(0.55), radius: 32, y: 12)
-      } else {
-        VStack(spacing: 0) {
-          HStack {
-            Text("设置").font(.headline)
-            Spacer()
-            Button {
-              revealSettings(false)
-            } label: {
-              Image(systemName: "xmark")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 36, height: 36)
-                .background(Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 9))
-            }
-            .accessibilityLabel("关闭设置")
-          }
-          .padding(.horizontal, 18)
-          .padding(.top, 16)
-          .padding(.bottom, 10)
+        Spacer()
+      }
+      .padding(14)
+      .frame(width: 164)
+      .background(palette.fillSubtle)
+      .overlay(alignment: .trailing) {
+        Rectangle().fill(palette.line).frame(width: 1)
+      }
 
-          ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-              ForEach(SettingsTab.allCases) { tab in
-                Button {
-                  settingsTab = tab
-                } label: {
-                  HStack(spacing: 6) {
-                    Image(systemName: tab.icon).font(.caption)
-                    Text(tab.rawValue).font(.subheadline.weight(settingsTab == tab ? .semibold : .medium))
-                  }
-                  .padding(.horizontal, 12)
-                  .frame(height: 36)
-                  .background(
-                    settingsTab == tab ? Color.white.opacity(0.14) : Color.white.opacity(0.05),
-                    in: RoundedRectangle(cornerRadius: 9)
-                  )
-                  .foregroundStyle(settingsTab == tab ? .white : .secondary)
-                }
-              }
-            }
-            .padding(.horizontal, 18)
+      VStack(spacing: 0) {
+        HStack {
+          Text(settingsTab.rawValue)
+            .font(.system(size: 15, weight: .semibold))
+          Spacer()
+          Button {
+            revealSettings(false)
+          } label: {
+            Image(systemName: "xmark")
+              .font(.system(size: 13, weight: .semibold))
+              .foregroundStyle(.secondary)
+              .frame(width: 34, height: 34)
+              .background(palette.fill, in: RoundedRectangle(cornerRadius: 8))
           }
-          .padding(.bottom, 10)
-
-          Divider()
-
-          ScrollView {
-            settingsPane(wide: false)
-              .padding(18)
-          }
+          .accessibilityLabel("关闭设置")
         }
-        .frame(maxWidth: .infinity)
-        .frame(maxHeight: size.height * 0.8)
-        .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22))
-        .overlay(
-          UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22)
-            .stroke(Color.white.opacity(0.12), lineWidth: 1)
-        )
+        .padding(.horizontal, 18)
+        .frame(height: 50)
+        .overlay(alignment: .bottom) {
+          Rectangle().fill(palette.line).frame(height: 1)
+        }
+
+        ScrollView {
+          settingsPane(wide: true)
+            .padding(18)
+        }
       }
     }
+    .frame(width: min(680, size.width - 48), height: min(470, size.height - 56))
+    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+    .overlay(
+      RoundedRectangle(cornerRadius: 18)
+        .stroke(palette.line, lineWidth: 1)
+    )
+    .shadow(color: .black.opacity(0.55), radius: 32, y: 12)
   }
 
   @ViewBuilder
@@ -1606,20 +1578,20 @@ struct Viewer: View {
                     .font(.system(size: 11.5, weight: .medium, design: .monospaced))
                     .padding(.horizontal, 7)
                     .frame(minWidth: 24, minHeight: 24)
-                    .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 6))
+                    .background(palette.fillStrong, in: RoundedRectangle(cornerRadius: 6))
                     .overlay(
                       RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                        .stroke(palette.line, lineWidth: 1)
                     )
                 }
               }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
-            .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .background(palette.fillSubtle, in: RoundedRectangle(cornerRadius: 10))
             .overlay(
               RoundedRectangle(cornerRadius: 10)
-                .stroke(Color.white.opacity(0.07), lineWidth: 1)
+                .stroke(palette.line, lineWidth: 1)
             )
           }
         }
@@ -1674,10 +1646,10 @@ struct Viewer: View {
     VStack(alignment: .leading, spacing: 8, content: content)
       .frame(maxWidth: .infinity, alignment: .leading)
       .padding(14)
-      .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+      .background(palette.fillSubtle, in: RoundedRectangle(cornerRadius: 12))
       .overlay(
         RoundedRectangle(cornerRadius: 12)
-          .stroke(Color.white.opacity(0.07), lineWidth: 1)
+          .stroke(palette.line, lineWidth: 1)
       )
   }
 
@@ -1729,7 +1701,7 @@ struct Viewer: View {
               .lineLimit(1)
             HStack(spacing: 8) {
               Text(hit.live ? "直播中" : "未开播")
-                .foregroundStyle(hit.live ? accent : .secondary)
+                .foregroundStyle(hit.live ? palette.live : .secondary)
               Text(hit.platform)
                 .foregroundStyle(.secondary)
               if !hit.category.isEmpty {
@@ -1764,7 +1736,7 @@ struct Viewer: View {
     }
     .padding(.horizontal, 8)
     .background(
-      isCurrent ? Color.white.opacity(0.1) : Color.clear,
+      isCurrent ? palette.accentSoft : Color.clear,
       in: RoundedRectangle(cornerRadius: 10)
     )
   }
@@ -1791,26 +1763,87 @@ struct Viewer: View {
       .font(.caption.weight(.medium))
       .padding(.horizontal, 10)
       .frame(height: 34)
-      .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+      .background(palette.fill, in: RoundedRectangle(cornerRadius: 8))
     }
     .foregroundStyle(.primary)
   }
 
-  private func rows(_ items: [Source], isFavorites: Bool, active: Bool) -> some View {
+  private func rows(_ items: [Source]) -> some View {
     ScrollView {
       LazyVStack(spacing: 2) {
         ForEach(items) { item in
           row(item, compact: false)
-            .task(id: active && isFavorites) {
-              while active && isFavorites && !Task.isCancelled {
-                await model.refreshFavorite(item)
-                do { try await Task.sleep(for: .seconds(90)) } catch { return }
-              }
-            }
         }
       }
     }
     .scrollDismissesKeyboard(.immediately)
+  }
+
+  // MARK: - Favorites Grouping (same rules as desktop src/ui/sources.ts)
+
+  private enum FavoriteGroup {
+    case live, unknown, offline
+  }
+
+  /// 电视频道和正在顺利播放的收藏算作「现在能看」；其余看最近一次查询的开播状态。
+  private func favoriteGroup(_ source: Source) -> FavoriteGroup {
+    if source.id == model.current?.id, model.message.isEmpty, !model.failed { return .live }
+    if isTelevision(source) { return .live }
+    switch model.statuses[source.id] ?? "" {
+    case "直播中", "回放": return .live
+    case "未开播": return .offline
+    default: return .unknown
+    }
+  }
+
+  /// 收藏页：分「现在能看 / 暂时查不到状态 / 未开播」。一个直播间的状态都还没查到时，
+  /// 分组只是猜测，先按收藏顺序平铺。每组内部保持收藏顺序，播放不会改变位置。
+  private func favoriteList(active: Bool) -> some View {
+    let favorites = model.favorites
+    let groups = favorites.map { favoriteGroup($0) }
+    let known = zip(favorites, groups).contains { !isTelevision($0.0) && $0.1 != .unknown }
+    let layoutKey = known ? zip(favorites, groups).map { "\($0.0.id)|\($0.1)" } : favorites.map(\.id)
+    return ScrollView {
+      LazyVStack(alignment: .leading, spacing: 2) {
+        if known {
+          favoriteSection("现在能看", zip(favorites, groups).filter { $0.1 == .live }.map { $0.0 }, active: active)
+          favoriteSection("暂时查不到状态", zip(favorites, groups).filter { $0.1 == .unknown }.map { $0.0 }, active: active)
+          favoriteSection("未开播", zip(favorites, groups).filter { $0.1 == .offline }.map { $0.0 }, active: active)
+        } else {
+          ForEach(favorites) { item in
+            favoriteRow(item, active: active)
+          }
+        }
+      }
+      .animation(reduced ? nil : .smooth(duration: 0.3), value: layoutKey)
+    }
+    .scrollDismissesKeyboard(.immediately)
+  }
+
+  @ViewBuilder
+  private func favoriteSection(_ title: String, _ items: [Source], active: Bool) -> some View {
+    if !items.isEmpty {
+      Text(title)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 8)
+        .padding(.top, 10)
+        .padding(.bottom, 2)
+      ForEach(items) { item in
+        favoriteRow(item, active: active)
+      }
+    }
+  }
+
+  /// 可见的收藏行每 90 秒查一次开播状态；列表收起时停止。
+  private func favoriteRow(_ item: Source, active: Bool) -> some View {
+    row(item, compact: false)
+      .task(id: active) {
+        while active && !Task.isCancelled {
+          await model.refreshFavorite(item)
+          do { try await Task.sleep(for: .seconds(90)) } catch { return }
+        }
+      }
   }
 
   private func row(_ source: Source, compact: Bool) -> some View {
@@ -1833,7 +1866,7 @@ struct Viewer: View {
                 .foregroundStyle(.secondary)
               if let status = model.statuses[source.id] {
                 Text(status)
-                  .foregroundStyle(status == "直播中" ? accent : .secondary)
+                  .foregroundStyle(status == "直播中" ? palette.live : .secondary)
               }
             }
             .font(.caption)
@@ -1862,7 +1895,7 @@ struct Viewer: View {
     }
     .padding(.horizontal, 8)
     .background(
-      isCurrent ? Color.white.opacity(0.1) : Color.clear,
+      isCurrent ? palette.accentSoft : Color.clear,
       in: RoundedRectangle(cornerRadius: 10)
     )
   }
@@ -1872,7 +1905,7 @@ struct Viewer: View {
     let corner: CGFloat = tv ? size * 0.25 : size / 2
     return ZStack {
       RoundedRectangle(cornerRadius: corner)
-        .fill(tv ? Color.white.opacity(0.08) : Color.white.opacity(0.11))
+        .fill(tv ? palette.fill : palette.fillStrong)
       if let url = source.avatar {
         AsyncImage(url: url) { phase in
           switch phase {
@@ -1894,7 +1927,7 @@ struct Viewer: View {
     .clipShape(RoundedRectangle(cornerRadius: corner))
     .overlay(
       RoundedRectangle(cornerRadius: corner)
-        .stroke(Color.white.opacity(0.14), lineWidth: 1)
+        .stroke(palette.line, lineWidth: 1)
     )
   }
 
@@ -1907,7 +1940,7 @@ struct Viewer: View {
     } else {
       Text(String(cleanTitle(source.title).prefix(1)))
         .font(.system(size: size * 0.4, weight: .semibold))
-        .foregroundStyle(.white)
+        .foregroundStyle(palette.ink)
     }
   }
 

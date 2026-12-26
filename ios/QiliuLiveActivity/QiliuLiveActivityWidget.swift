@@ -35,7 +35,7 @@ struct QiliuLiveActivityWidget: Widget {
         VStack(alignment: .leading, spacing: 3) {
           Text(context.state.title)
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(QiliuPalette(ice: context.state.accentIce).ink)
             .lineLimit(1)
           HStack(spacing: 8) {
             statusPill(state: context.state, accent: accent)
@@ -59,7 +59,7 @@ struct QiliuLiveActivityWidget: Widget {
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 14)
-      .activityBackgroundTint(Color(white: 0.08))
+      .activityBackgroundTint(QiliuPalette(ice: context.state.accentIce).ground)
       .activitySystemActionForegroundColor(accent)
     } dynamicIsland: { context in
       let accent = accentColor(context.state.accentIce)
@@ -115,8 +115,9 @@ struct QiliuLiveActivityWidget: Widget {
     }
   }
 
+  /// 与 App 共用 Shared/QiliuTheme.swift 的配色。
   private func accentColor(_ ice: Bool) -> Color {
-    ice ? Color(red: 0.56, green: 0.81, blue: 1) : Color(red: 0.99, green: 0.75, blue: 0.59)
+    QiliuPalette(ice: ice).accent
   }
 
   @ViewBuilder

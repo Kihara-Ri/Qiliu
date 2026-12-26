@@ -102,6 +102,8 @@ struct LoginView: View {
   @State private var label = "正在获取登录授权…"
   @State private var copied = false
   @State private var refresh = 0
+  @AppStorage("ice") private var ice = false
+  private var palette: QiliuPalette { QiliuPalette(ice: ice) }
   private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
 
   private func openInBilibiliApp() {
@@ -126,7 +128,7 @@ struct LoginView: View {
         VStack(spacing: 22) {
           VStack(spacing: 14) {
             Circle()
-              .fill(Color.white.opacity(0.08))
+              .fill(palette.fill)
               .frame(width: 64, height: 64)
               .overlay(
                 Image(systemName: "person.badge.key.fill")
@@ -155,7 +157,7 @@ struct LoginView: View {
                 .frame(height: 52)
             }
             .buttonStyle(.borderedProminent)
-            .foregroundStyle(.black)
+            .foregroundStyle(palette.onAccent)
           } else {
             ProgressView()
               .frame(height: 52)
@@ -178,7 +180,7 @@ struct LoginView: View {
                 } else {
                   ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+                    .background(palette.fillSubtle, in: RoundedRectangle(cornerRadius: 16))
                 }
               }
               .frame(width: 196, height: 196)
@@ -188,7 +190,7 @@ struct LoginView: View {
             }
             .padding(18)
             .frame(maxWidth: .infinity)
-            .background(Color.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 16))
+            .background(palette.fillSubtle, in: RoundedRectangle(cornerRadius: 16))
           }
 
           HStack(spacing: 12) {
