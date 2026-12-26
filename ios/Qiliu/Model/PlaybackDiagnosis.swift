@@ -174,6 +174,8 @@ enum PlaybackDiagnosis: Equatable {
       evidence.append("存在保护机制信号；未尝试授权或 DRM 许可证")
     } else if keys.contains(where: { $0.contains("METHOD=AES-128") }) {
       evidence.append("声明 AES-128 加密；未请求密钥，不能据此认定 DRM")
+    } else if keys.contains(where: { !$0.contains("METHOD=NONE") }) {
+      evidence.append("存在未确认的加密声明；未获取密钥或许可证")
     }
     if truncated { evidence.append("仅检查前部文本") }
     evidence.append("未读取媒体分片、密钥或许可证，尚不能判断实际播放或编解码器兼容性")
@@ -190,4 +192,5 @@ struct LineDiagnosis: Identifiable, Equatable {
   var displayReady = false
   var dimensions: String? = nil
   var qualityLabel: String? = nil
+  var engineLabel: String? = nil
 }

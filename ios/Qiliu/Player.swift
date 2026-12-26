@@ -4,6 +4,9 @@ import SwiftUI
 @MainActor
 final class Playback: ObservableObject {
   let player = AVPlayer()
+  let compatibilityDriver = NativeVLCDriver()
+  @Published private(set) var activeEngine = TVPlaybackEngine.native
+  var compatibilityAvailable: Bool { NativeVLCDriver.available }
   @Published private(set) var current: Source?
   @Published private(set) var message = ""
   @Published private(set) var failed = false
@@ -23,6 +26,7 @@ final class Playback: ObservableObject {
   @Published var muted: Bool {
     didSet {
       player.isMuted = muted
+      compatibilityDriver.setVolume(volume, muted: muted)
       defaults.set(muted, forKey: "muted")
     }
   }
@@ -37,6 +41,7 @@ final class Playback: ObservableObject {
   @Published var volume: Float {
     didSet {
       player.volume = volume
+      compatibilityDriver.setVolume(volume, muted: muted)
       defaults.set(volume, forKey: "volume")
     }
   }
@@ -215,12 +220,20 @@ final class Playback: ObservableObject {
     manifestTask?.cancel()
     player.pause()
     player.replaceCurrentItem(with: nil)
+    compatibilityDriver.stop()
+    activeEngine = .native
     isPaused = true
     syncPresence()
     officialTVChannel = channel
   }
 
   func setPaused(_ paused: Bool) {
+    if activeEngine == .compatibility, compatibilityDriver.activeID != nil {
+      compatibilityDriver.setPaused(paused)
+      isPaused = paused
+      syncPresence()
+      return
+    }
     if !paused, player.currentItem == nil, let source = current, session == nil {
       play(source)
       return
@@ -266,7 +279,18 @@ final class Playback: ObservableObject {
     )
   }
 
-  func play(_ requestedSource: Source, start: Int = 0, quality: String? = nil) {
+  func switchPlaybackEngine() {
+    guard compatibilityAvailable, let source = current, TVDirectoryCatalog.isTV(source) else { return }
+    let prefer = activeEngine != .compatibility
+    if lineQualityIDs.indices.contains(index) {
+      play(source, quality: lineQualityIDs[index], preferCompatibility: prefer)
+    } else {
+      play(source, start: index, preferCompatibility: prefer)
+    }
+  }
+
+  func play(_ requestedSource: Source, start: Int = 0, quality: String? = nil,
+    preferCompatibility: Bool? = nil) {
     // Reuse a custom channel's current metadata, not an old URL from a
     // previously saved history or resume entry. Never revive a deleted source.
     guard let resolvedSource = TVCustomSources.resolve(requestedSource, store: defaults) else {
@@ -277,6 +301,8 @@ final class Playback: ObservableObject {
     let source = TVPublicSources.preferred(resolvedSource)
     officialTVChannel = nil
     let wanted = quality ?? (source.id == current?.id ? selected : "")
+    let useCompatibility = compatibilityAvailable && TVDirectoryCatalog.isTV(source)
+      && (preferCompatibility ?? (source.id == current?.id && activeEngine == .compatibility))
     manifestTask?.cancel()
     probingManifests = false
     manifestDiagnostics = []
@@ -290,6 +316,8 @@ final class Playback: ObservableObject {
     details = ""
     isPaused = false
     session?.cancel()
+    compatibilityDriver.stop()
+    activeEngine = .native
     player.replaceCurrentItem(with: nil)
     current = source
     index = 0
@@ -305,6 +333,7 @@ final class Playback: ObservableObject {
         var renewals = 0
         var first = start
         var lastRecovery = Date.distantPast
+        var triedCompatibility = false
         let limit = isHuya ? 4 : isCCTV ? 0 : 1
         while renewals <= limit {
           try Task.checkCancellation()
@@ -332,7 +361,28 @@ final class Playback: ObservableObject {
               message = "正在连接线路 \(index + 1)…"
             }
             syncPresence()
-            let progressed = try await watch(lines[index], source: saved, replay: resolved.replay)
+            let route = lines[index]
+            var progressed: Bool
+            let permittedCompatibility = useCompatibility ? await allowsCompatibility(route, source: saved) : false
+            if permittedCompatibility {
+              try Task.checkCancellation()
+              progressed = try await watchCompatibility(route, source: saved)
+            } else {
+              if useCompatibility { notice = "该线路未通过明文清单检查，保留原生播放器" }
+              activeEngine = .native
+              progressed = try await watch(route, source: saved, replay: resolved.replay)
+              if !progressed, !triedCompatibility, compatibilityAvailable,
+                TVDirectoryCatalog.isTV(saved),
+                let failure = lineDiagnostics.last?.result,
+                TVEngineFallbackPolicy.canRetry(failure) {
+                triedCompatibility = true
+                if await allowsCompatibility(route, source: saved) {
+                  try Task.checkCancellation()
+                  notice = "原生画面异常，使用兼容内核尝试同一线路"
+                  progressed = try await watchCompatibility(route, source: saved)
+                }
+              }
+            }
             // After an established Huya stream stops, refetch the public HLS URLs
             // before trying other CDNs with the same stale lease.
             if isHuya && progressed {
@@ -352,6 +402,7 @@ final class Playback: ObservableObject {
       } catch {
         guard !Task.isCancelled else { return }
         player.replaceCurrentItem(with: nil)
+        compatibilityDriver.stop()
         if let report = lineDiagnostics.last, !report.result.isPositive,
           report.result != .connecting {
           message = report.result.title
@@ -377,9 +428,9 @@ final class Playback: ObservableObject {
     }
   }
 
-  private func beginLine(_ url: URL) -> UUID {
-    let report = LineDiagnosis(line: index + 1, host: url.host ?? "未知来源", result: .connecting,
-      qualityLabel: qualityLabel(forLine: index))
+  private func beginLine(_ url: URL, engine: TVPlaybackEngine = .native) -> UUID {
+    let report = LineDiagnosis(line: index + 1, host: url.host ?? "本地来源", result: .connecting,
+      qualityLabel: qualityLabel(forLine: index), engineLabel: engine.label)
     lineDiagnostics.append(report)
     persistTVEvidence()
     if lineDiagnostics.count > 24 { lineDiagnostics.removeFirst(lineDiagnostics.count - 24) }
@@ -394,7 +445,7 @@ final class Playback: ObservableObject {
   }
 
   func updateDisplayReadiness(_ ready: Bool) {
-    guard displayReady != ready else { return }
+    guard activeEngine == .native, displayReady != ready else { return }
     displayReady = ready
     if ready && !lineDiagnostics.isEmpty {
       lineDiagnostics[lineDiagnostics.count - 1].displayReady = true
@@ -414,6 +465,7 @@ final class Playback: ObservableObject {
     guard let source = current, source.id.hasPrefix("https://tv.cctv.com/") else { return }
     struct Report: Codable {
       let quality: String?
+      let engine: String?
       let result: String
       let decoded: Bool
       let displayReady: Bool
@@ -425,7 +477,7 @@ final class Playback: ObservableObject {
       let lines: [Report]
     }
     let value = Snapshot(date: Date(), channel: source.title, lines: lineDiagnostics.suffix(12).map {
-      Report(quality: $0.qualityLabel, result: $0.result.title, decoded: $0.observedFrame, displayReady: $0.displayReady, dimensions: $0.dimensions)
+      Report(quality: $0.qualityLabel, engine: $0.engineLabel, result: $0.result.title, decoded: $0.observedFrame, displayReady: $0.displayReady, dimensions: $0.dimensions)
     })
     if let data = try? JSONEncoder().encode(value) {
       try? data.write(to: URL.documentsDirectory.appending(path: "cctv-diagnostic.json"), options: .atomic)
@@ -472,14 +524,15 @@ final class Playback: ObservableObject {
 
   #if DEBUG
     func syntheticTVTest() async {
-      let out = URL.documentsDirectory.appending(path: "synthetic-tv-result.txt")
+      let wantsVLC = ProcessInfo.processInfo.arguments.contains("-compatibility")
+      let out = URL.documentsDirectory.appending(path: wantsVLC ? "synthetic-vlc-result.txt" : "synthetic-tv-result.txt")
       var results: [String] = []
       for name in ["synthetic-h264.mp4", "synthetic-hevc.mp4", "synthetic-audio.m4a"] {
         let path = URL.documentsDirectory.appending(path: name)
         guard FileManager.default.fileExists(atPath: path.path) else { results.append(name + " missing"); continue }
         let source = Source(title: "务实测试 " + name, id: "iptv:QiliuSynthetic.jp", lines: [path], country: "JP")
-        play(source)
-        for _ in 0..<42 {
+        play(source, preferCompatibility: wantsVLC)
+        for _ in 0..<50 {
           try? await Task.sleep(for: .milliseconds(400))
           let report = lineDiagnostics.last
           if name.contains("audio") {
@@ -488,7 +541,7 @@ final class Playback: ObservableObject {
           if failed { break }
         }
         let report = lineDiagnostics.last
-        results.append("\(name) decoded=\(report?.observedFrame ?? false) display=\(displayReady) dimensions=\(report?.dimensions ?? "-") result=\(report?.result.title ?? message)")
+        results.append("\(name) engine=\(report?.engineLabel ?? "-") decoded=\(report?.observedFrame ?? false) display=\(report?.displayReady ?? false) dimensions=\(report?.dimensions ?? "-") result=\(report?.result.title ?? message)")
         try? results.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
         endAuditSample()
       }
@@ -498,9 +551,85 @@ final class Playback: ObservableObject {
 
     func endAuditSample() {
       session?.cancel()
+      compatibilityDriver.stop()
       player.replaceCurrentItem(with: nil)
     }
   #endif
+
+  /// For existing authorized HTTPS HLS URLs only. Check the public manifest
+  /// text and any distinct listed master; never request keys or licenses.
+  private func allowsCompatibility(_ url: URL, source: Source) async -> Bool {
+    guard compatibilityAvailable, TVDirectoryCatalog.isTV(source) else { return false }
+    #if DEBUG
+    if url.isFileURL, ProcessInfo.processInfo.arguments.contains("-syntheticTVFixture") { return true }
+    #endif
+    let result = await ManifestDiagnosticProbe.inspect(url)
+    guard TVEngineFallbackPolicy.manifestAllowsCompatibility(result) else { return false }
+    if source.lines.count == 1, let master = source.lines.first, master != url {
+      let masterResult = await ManifestDiagnosticProbe.inspect(master)
+      guard TVEngineFallbackPolicy.manifestAllowsCompatibility(masterResult) else { return false }
+    }
+    return !Task.isCancelled
+  }
+
+  private func watchCompatibility(_ url: URL, source: Source) async throws -> Bool {
+    try Task.checkCancellation()
+    player.replaceCurrentItem(with: nil)
+    activeEngine = .compatibility
+    displayReady = false
+    let id = beginLine(url, engine: .compatibility)
+    message = "正在使用兼容内核…"
+    syncPresence()
+    // Give SwiftUI a frame to install the retained native render surface.
+    try await Task.sleep(for: .milliseconds(200))
+    try Task.checkCancellation()
+    guard let token = compatibilityDriver.start(url, volume: volume, muted: muted) else {
+      updateLine(id, .unavailable("兼容内核未成功启动。"))
+      return false
+    }
+    defer { compatibilityDriver.stop(token) }
+    var evidence = TVCompatibilityEvidence()
+    var started = false
+    var previous = -1.0
+    var waiting = 0.0
+    var outcome: PlaybackDiagnosis = .timeout
+    while waiting < (started ? 24 : 18) {
+      try await Task.sleep(for: .milliseconds(400))
+      try Task.checkCancellation()
+      guard let data = compatibilityDriver.report(token) else { break }
+      if isPaused { continue }
+      if data.failed { outcome = .unknown("VLC 报告播放失败，未确认具体网络或编码原因。"); break }
+      if data.ended { outcome = .ended; break }
+      let advancing = data.seconds > previous + 0.1
+      evidence.observe(decoded: data.decoded, displayed: data.displayed, hasOutput: data.hasOutput,
+        advancing: advancing, interval: 0.4)
+      if evidence.observedPicture && !started {
+        if let i = lineDiagnostics.firstIndex(where: { $0.id == id }) {
+          lineDiagnostics[i].dimensions = "\(Int(data.size.width))x\(Int(data.size.height))"
+          lineDiagnostics[i].displayReady = true
+        }
+        displayReady = true
+        updateLine(id, .videoDecoded, frame: true)
+        TVViewingHistory.record(source, store: defaults)
+        defaults.set(try? JSONEncoder().encode(source), forKey: "last")
+        message = ""
+        notice = "兼容内核 · 已检测到视频输出（暂不支持画中画）"
+        started = true
+        syncPresence()
+      }
+      if evidence.missingPicture { outcome = .videoMissing; break }
+      if !started && advancing && evidence.advancingWithoutPicture < 0.5 {
+        updateLine(id, .clockAdvanced)
+      }
+      if advancing { previous = data.seconds; waiting = 0 }
+      else { waiting += 0.4 }
+      details = "\(Int(data.size.width)) × \(Int(data.size.height))\nVLC 解码 \(data.decoded) · 显示 \(data.displayed) 帧\n线路 \(index + 1) / \(lines.count)"
+      if started { outcome = .stalled }
+    }
+    updateLine(id, outcome, frame: evidence.observedPicture)
+    return started
+  }
+
   private func watch(_ url: URL, source: Source, replay: Bool) async throws -> Bool {
     let isHuya = source.id.hasPrefix("https://www.huya.com/")
     if isHuya && !replay && url.host?.hasSuffix(".huya.com") == true {

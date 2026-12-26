@@ -38,6 +38,9 @@ struct NowPlayingHeader: View {
             .foregroundStyle(isWatching ? palette.accent : .secondary)
           Text(current.platformName)
             .foregroundStyle(docked ? palette.muted : palette.ink.opacity(0.75))
+          if model.activeEngine == .compatibility {
+            Text("兼容内核").foregroundStyle(palette.muted)
+          }
         }
         .font(.system(size: 12.5))
         .lineLimit(1)

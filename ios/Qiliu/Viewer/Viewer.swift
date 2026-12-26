@@ -72,8 +72,14 @@ struct Viewer: View {
 
         // Single persistent video layer across portrait/landscape — zero black flash or PiP teardown on rotation.
         if model.current != nil {
-          Video(player: model.player, fillScreen: !phonePortrait && fillScreen, onReadyChanged: model.updateDisplayReadiness)
-            .id(model.videoLayerRevision)
+          Group {
+            if model.activeEngine == .compatibility {
+              CompatibilityVideo(driver: model.compatibilityDriver)
+            } else {
+              Video(player: model.player, fillScreen: !phonePortrait && fillScreen, onReadyChanged: model.updateDisplayReadiness)
+                .id(model.videoLayerRevision)
+            }
+          }
             .frame(
               width: phonePortrait ? geo.size.width : nil,
               height: phonePortrait ? geo.size.width * 9 / 16 : nil

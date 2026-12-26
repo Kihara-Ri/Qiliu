@@ -73,3 +73,13 @@ repository are distributed under the Unlicense:
 
 Channel logos and video streams belong to their respective rights holders;
 the repository license does not grant rights to those third-party media.
+
+
+## Optional iOS compatibility engine: MobileVLCKit 3.7.5
+
+- Upstream: https://code.videolan.org/videolan/VLCKit (official mirror https://github.com/videolan/vlckit)
+- Corresponding VLCKit source tag: https://github.com/videolan/vlckit/tree/3.7.5
+- Official packaged binary: https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.7.5-a213fd11-6de05adc.tar.xz
+- Package manifest and checksum: https://github.com/CocoaPods/Specs/blob/master/Specs/b/f/7/MobileVLCKit/3.7.5/MobileVLCKit.podspec.json
+- License: LGPL-2.1 or later according to VideoLAN; see the artifact's COPYING.txt. It contains LibVLC and associated dependencies with their respective notices. The local setup script preserves the provided COPYING.txt.
+- The SDK is optional and not vendored. Before any public binary distribution with the compatibility engine enabled, include required notices and the corresponding source and relinking material as required by the applicable licenses. The application's compatibility adapter is independently implemented; no code from the compared TV applications is copied.

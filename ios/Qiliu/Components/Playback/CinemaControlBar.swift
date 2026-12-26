@@ -38,6 +38,10 @@ struct CinemaControlBar: View {
           systemName: "waveform.path.ecg", label: "播放数据",
           highlighted: statsOpen, action: actions.toggleStats)
       }
+      if model.compatibilityAvailable && TVDirectoryCatalog.isTV(current) {
+        ControlIconButton(systemName: "film.stack", label: model.activeEngine == .compatibility ? "切换 AVPlayer" : "切换兼容内核",
+          highlighted: model.activeEngine == .compatibility, action: { model.switchPlaybackEngine() })
+      }
       if let official = TVCCTVOfficialChannel.forSource(current) {
         ControlIconButton(systemName: "play.rectangle", label: "切换官方播放器",
           action: { model.openOfficialTV(official) })

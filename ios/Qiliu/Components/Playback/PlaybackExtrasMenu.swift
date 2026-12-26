@@ -25,6 +25,11 @@ struct PlaybackExtrasMenu: View {
           Label(statsOpen ? "隐藏播放数据" : "显示播放数据", systemImage: "waveform.path.ecg")
         }
       }
+      if model.compatibilityAvailable && TVDirectoryCatalog.isTV(current) {
+        Button { model.switchPlaybackEngine() } label: {
+          Label(model.activeEngine == .compatibility ? "切换 AVPlayer" : "切换兼容内核", systemImage: "film.stack")
+        }
+      }
       if let official = TVCCTVOfficialChannel.forSource(current) {
         Button { model.openOfficialTV(official) } label: {
           Label("切换官方播放器", systemImage: "play.rectangle")

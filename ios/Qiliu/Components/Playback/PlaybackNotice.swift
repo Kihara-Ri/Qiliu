@@ -53,8 +53,18 @@ struct PlaybackNotice: View {
         }
 
         if model.failed, let source = model.current {
-          HStack(spacing: 10) {
-            if let official = TVCCTVOfficialChannel.forSource(source) {
+          HStack(spacing: compact ? 5 : 10) {
+            if model.compatibilityAvailable && TVDirectoryCatalog.isTV(source) {
+              Button(model.activeEngine == .compatibility ? "原生重试" : "兼容内核") { model.switchPlaybackEngine() }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(palette.onAccent)
+                .accessibilityIdentifier("switchCompatibilityEngine")
+              if let official = TVCCTVOfficialChannel.forSource(source) {
+                Button("官方播放") { model.openOfficialTV(official) }
+                  .buttonStyle(.bordered)
+                  .accessibilityIdentifier("switchCCTVOfficial")
+              }
+            } else if let official = TVCCTVOfficialChannel.forSource(source) {
               Button("官方播放器") { model.openOfficialTV(official) }
                 .buttonStyle(.borderedProminent)
                 .foregroundStyle(palette.onAccent)
