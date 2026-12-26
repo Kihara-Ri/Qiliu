@@ -15,6 +15,7 @@ mod iptv;
 mod iptv_transport;
 mod huya_wup;
 mod patch_hub;
+mod player_frame_ratio;
 mod providers;
 mod search;
 mod stream;
@@ -193,6 +194,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            player_frame_ratio::set_player_frame_ratio,
             resolve_live_stream,
             get_iptv_catalog,
             read_iptv_resource,
