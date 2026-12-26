@@ -85,12 +85,12 @@ Shared/
 - 常用／搜索／自定义频道模型使用无网络的合成测试：
   ```sh
   swiftc ios/Qiliu/Sources.swift ios/Qiliu/Resolver.swift \
-    ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,CCTVPlaybackPolicy}.swift \
+    ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,CCTVPlaybackPolicy,TVPublicSources}.swift \
     ios/Tests/{TVDirectoryTestSupport,TVDirectoryNavigationTests}.swift -o /tmp/qiliu-tv-directory-tests
   /tmp/qiliu-tv-directory-tests
   ```
 
-- 日本地区与其他地区一致，只显示带媒体线路的频道和用户添加的自定义源，不显示外部官网。社区 IPTV 目录中的条目只有静态格式筛选，不证明线路授权、可访问或可播；「曾成功播放」只表示本机曾观察到实际解码帧，不是当前可用保证。
+- 日本地区与其他地区一致，只显示带媒体线路的频道和用户添加的自定义源，不显示外部官网。NHK WORLD-JAPAN 与 Shop Channel 优先使用已检查可读的发布方域名清单，不以非官方镜像代替；实际可播仍以设备为准。テレ朝NEWS24 使用 YouTube 公开嵌入接口在应用内播放并保留其控制、广告、权限与来源信息。TVer／ABEMA 没有已核实可用的公开播放接口，不创建虚假的频道条目。社区 IPTV 目录中的条目只有静态格式筛选，不证明线路授权、可访问或可播；「曾成功播放」只表示本机曾观察到实际解码帧，不是当前可用保证。
 - 播放失败时使用「线路诊断」，查看 AVFoundation 的逐线路实际结果；电视台起播必须观察到真实解码帧；播放时钟、真实解码帧、HTTP 错误、授权、解码、超时及未知原因分开显示。HTTP 403 不自动归因为地区限制。手动「检查线路清单」最多读取前 5 条明确 HTTPS .m3u8 的有限文本；不读取媒体分片、密钥或许可证。检查结果只说明清单是否可读及声明的编码／保护信号。
 - 测试通过纯合成 manifest / NSError / logo 记录，无媒体请求：`swiftc ios/Qiliu/Model/ChannelLogos.swift ios/Qiliu/Model/PlaybackDiagnosis.swift ios/Tests/TVLineDiagnosisTests.swift -o /tmp/qiliu-tv-tests && /tmp/qiliu-tv-tests`。`ViewerTests.testTVDiagnosticsAndNativeJapanChannels` 使用合成失败数据，不打开任何直播或外部页面。
 

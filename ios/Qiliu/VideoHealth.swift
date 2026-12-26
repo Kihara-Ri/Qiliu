@@ -8,6 +8,8 @@ struct VideoHealth {
   ])
   private var suspicious = 0
   private var checked = 0
+  private var blackSamples = 0
+  var persistentBlack: Bool { blackSamples >= 20 }
   var finished: Bool { checked >= 24 }
 
   mutating func looksCorrupted(_ time: CMTime) -> Bool {
@@ -23,15 +25,18 @@ struct VideoHealth {
     let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
     var bottom = 0
     var top = 0
+    var dark = 0
     for y in [1, 2, 3, 12, 14, 16, 18] {
       let row = base.advanced(by: stride * (h * y / 20)).assumingMemoryBound(to: UInt8.self)
       for x in 1...32 {
         let v = Int(row[w * x / 33])
+        if v <= 20 { dark += 1 }
         if y >= 12 && abs(v - 128) <= 2 { bottom += 1 }
         if y <= 3 && abs(v - 128) > 15 { top += 1 }
       }
     }
     checked += 1
+    blackSamples = dark >= 220 ? blackSamples + 1 : 0
     suspicious = bottom >= 122 && top >= 6 ? suspicious + 1 : 0
     return suspicious >= 4
   }

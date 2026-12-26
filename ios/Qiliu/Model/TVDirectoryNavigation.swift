@@ -129,8 +129,8 @@ enum TVDirectoryCatalog {
   }
 
   static func all(_ directory: [Source], favorites: [Source], recent: [Source]) -> [Source] {
-    let known = unique(Source.tv + directory)
-    return unique(enrich(favorites, using: known) + enrich(recent, using: known) + known).filter(isTV)
+    let known = unique(Source.tv + TVPublicSources.channels + directory)
+    return unique((enrich(favorites, using: known) + enrich(recent, using: known) + known).map(TVPublicSources.preferred)).filter(isTV)
   }
 
   static func excluding(_ sources: [Source], shown: [Source]) -> [Source] {

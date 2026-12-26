@@ -304,6 +304,9 @@ struct TVChannelList: View {
         Text("当前没有匹配的播放线路。").font(.footnote).foregroundStyle(palette.muted)
       }
       if country == "JP" {
+        if filters.language.isEmpty || filters.language == "jpn" {
+          if filters.category.isEmpty || filters.category == "news" { TVAuthorizedNewsSection(entries: TVAuthorizedNews.japan) }
+        }
         Text("这里只列有原生播放线路的频道。没有线路的电视台不会以网页入口充数。")
           .font(.caption).foregroundStyle(palette.muted)
         Button { managingSources = true } label: {

@@ -13,6 +13,8 @@ final class Playback: ObservableObject {
   @Published private(set) var manifestDiagnostics = [LineDiagnosis]()
   @Published private(set) var resolutionDiagnostic: PlaybackDiagnosis?
   @Published private(set) var probingManifests = false
+  @Published private(set) var displayReady = false
+  @Published private(set) var videoLayerRevision = 0
   @Published var diagnosticsOpen = false
   @Published private(set) var index = 0
   @Published var isPaused = false
@@ -73,6 +75,11 @@ final class Playback: ObservableObject {
     observeAudioSession()
     #if DEBUG
       let args = ProcessInfo.processInfo.arguments
+      if args.contains("-uiTest"), args.contains("-syntheticTVFixture") {
+        // Only explicitly staged self-generated local files. Do not hit any live source.
+        Task { await self.syntheticTVTest() }
+        return
+      }
       if args.contains("-uiTest"), args.contains("-liveAlertFixture") {
       favorites = [
         Source(title: "测试主播 A", id: "https://www.huya.com/10000000001"),
@@ -235,16 +242,18 @@ final class Playback: ObservableObject {
   func play(_ requestedSource: Source, start: Int = 0, quality: String? = nil) {
     // Reuse a custom channel's current metadata, not an old URL from a
     // previously saved history or resume entry. Never revive a deleted source.
-    guard let source = TVCustomSources.resolve(requestedSource, store: defaults) else {
+    guard let resolvedSource = TVCustomSources.resolve(requestedSource, store: defaults) else {
       if current == nil { defaults.removeObject(forKey: "last") }
       notice = "此自定义频道已删除"
       return
     }
+    let source = TVPublicSources.preferred(resolvedSource)
     let wanted = quality ?? (source.id == current?.id ? selected : "")
     manifestTask?.cancel()
     probingManifests = false
     manifestDiagnostics = []
     lineDiagnostics = []
+    displayReady = false
     resolutionDiagnostic = nil
     diagnosticsOpen = false
     options = []
@@ -344,6 +353,7 @@ final class Playback: ObservableObject {
     let report = LineDiagnosis(line: index + 1, host: url.host ?? "未知来源", result: .connecting,
       qualityLabel: qualityLabel(forLine: index))
     lineDiagnostics.append(report)
+    persistTVEvidence()
     if lineDiagnostics.count > 24 { lineDiagnostics.removeFirst(lineDiagnostics.count - 24) }
     return report.id
   }
@@ -352,6 +362,47 @@ final class Playback: ObservableObject {
     guard let index = lineDiagnostics.firstIndex(where: { $0.id == id }) else { return }
     lineDiagnostics[index].result = evidence
     if let frame { lineDiagnostics[index].observedFrame = frame }
+    persistTVEvidence()
+  }
+
+  func updateDisplayReadiness(_ ready: Bool) {
+    guard displayReady != ready else { return }
+    displayReady = ready
+    if ready && !lineDiagnostics.isEmpty {
+      lineDiagnostics[lineDiagnostics.count - 1].displayReady = true
+    }
+    persistTVEvidence()
+  }
+
+  private func recordFrameDimensions(_ id: UUID, _ pixel: CVPixelBuffer) {
+    guard let index = lineDiagnostics.firstIndex(where: { $0.id == id }) else { return }
+    lineDiagnostics[index].dimensions = "\(CVPixelBufferGetWidth(pixel))x\(CVPixelBufferGetHeight(pixel))"
+  }
+
+  // Bounded, local evidence from the user's current CCTV session only.
+  // No media bytes, URL paths, queries, credentials or other viewing history.
+  private func persistTVEvidence() {
+    #if DEBUG
+    guard let source = current, source.id.hasPrefix("https://tv.cctv.com/") else { return }
+    struct Report: Codable {
+      let quality: String?
+      let result: String
+      let decoded: Bool
+      let displayReady: Bool
+      let dimensions: String?
+    }
+    struct Snapshot: Codable {
+      let date: Date
+      let channel: String
+      let lines: [Report]
+    }
+    let value = Snapshot(date: Date(), channel: source.title, lines: lineDiagnostics.suffix(12).map {
+      Report(quality: $0.qualityLabel, result: $0.result.title, decoded: $0.observedFrame, displayReady: $0.displayReady, dimensions: $0.dimensions)
+    })
+    if let data = try? JSONEncoder().encode(value) {
+      try? data.write(to: URL.documentsDirectory.appending(path: "cctv-diagnostic.json"), options: .atomic)
+    }
+    #endif
   }
 
   func qualityLabel(forLine index: Int) -> String? {
@@ -392,6 +443,31 @@ final class Playback: ObservableObject {
   }
 
   #if DEBUG
+    func syntheticTVTest() async {
+      let out = URL.documentsDirectory.appending(path: "synthetic-tv-result.txt")
+      var results: [String] = []
+      for name in ["synthetic-h264.mp4", "synthetic-hevc.mp4", "synthetic-audio.m4a"] {
+        let path = URL.documentsDirectory.appending(path: name)
+        guard FileManager.default.fileExists(atPath: path.path) else { results.append(name + " missing"); continue }
+        let source = Source(title: "务实测试 " + name, id: "iptv:QiliuSynthetic.jp", lines: [path], country: "JP")
+        play(source)
+        for _ in 0..<42 {
+          try? await Task.sleep(for: .milliseconds(400))
+          let report = lineDiagnostics.last
+          if name.contains("audio") {
+            if report?.result == .videoMissing { break }
+          } else if report?.observedFrame == true && displayReady { break }
+          if failed { break }
+        }
+        let report = lineDiagnostics.last
+        results.append("\(name) decoded=\(report?.observedFrame ?? false) display=\(displayReady) dimensions=\(report?.dimensions ?? "-") result=\(report?.result.title ?? message)")
+        try? results.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+        endAuditSample()
+      }
+      results.append("DONE")
+      try? results.joined(separator: "\n").write(to: out, atomically: true, encoding: .utf8)
+    }
+
     func endAuditSample() {
       session?.cancel()
       player.replaceCurrentItem(with: nil)
@@ -413,6 +489,7 @@ final class Playback: ObservableObject {
     -> Bool
   {
     try Task.checkCancellation()
+    displayReady = false
     let reportID = beginLine(url)
     if isHuya { item.preferredForwardBufferDuration = 5 }
     let isCCTV = source.id.hasPrefix("https://tv.cctv.com/")
@@ -429,6 +506,8 @@ final class Playback: ObservableObject {
     if let frameProbe { item.add(frameProbe) }
     var observedFrame = false
     var recordedTV = false
+    var renderWait = 0.0
+    var layerRebuilt = false
     var outcome: PlaybackDiagnosis?
     var health: VideoHealth? = source.id.hasPrefix("https://tv.cctv.com/") ? VideoHealth() : nil
     if let health { item.add(health.output) }
@@ -534,8 +613,9 @@ final class Playback: ObservableObject {
         }
       }
       if let probe = frameProbe, probe.hasNewPixelBuffer(forItemTime: position),
-        probe.copyPixelBuffer(forItemTime: position, itemTimeForDisplay: nil) != nil {
+        let pixel = probe.copyPixelBuffer(forItemTime: position, itemTimeForDisplay: nil) {
         observedFrame = true
+        recordFrameDimensions(reportID, pixel)
         updateLine(reportID, .videoDecoded, frame: true)
         item.remove(probe)
         frameProbe = nil
@@ -548,6 +628,10 @@ final class Playback: ObservableObject {
       }
       if health?.looksCorrupted(position) == true {
         outcome = .corrupt
+        break
+      }
+      if health?.persistentBlack == true {
+        outcome = .blackVideo
         break
       }
       if let probe = health, probe.finished {
@@ -571,6 +655,17 @@ final class Playback: ObservableObject {
           stalled = 0
           continue
         }
+        if isCCTV && observedFrame && !displayReady && !isPaused && UIApplication.shared.applicationState == .active {
+          renderWait += 0.4
+          if renderWait >= 5 && !layerRebuilt {
+            layerRebuilt = true
+            videoLayerRevision += 1
+            renderWait = 0
+          } else if renderWait >= 8 && layerRebuilt {
+            outcome = .displayMissing
+            break
+          }
+        } else { renderWait = 0 }
         if !started {
           started = true
           if !observedFrame { updateLine(reportID, .clockAdvanced) }
@@ -608,8 +703,9 @@ final class PlayerLayerView: UIView {
 struct Video: UIViewRepresentable {
   let player: AVPlayer
   var fillScreen = false
+  var onReadyChanged: (Bool) -> Void = { _ in }
 
-  func makeCoordinator() -> Coordinator { Coordinator() }
+  func makeCoordinator() -> Coordinator { Coordinator(onReadyChanged: onReadyChanged) }
 
   func makeUIView(context: Context) -> PlayerLayerView {
     let view = PlayerLayerView()
@@ -637,8 +733,15 @@ struct Video: UIViewRepresentable {
   final class Coordinator: NSObject, AVPictureInPictureControllerDelegate {
     private var pip: AVPictureInPictureController?
     private var activeObserver: NSObjectProtocol?
+    private var readyObservation: NSKeyValueObservation?
+    private let onReadyChanged: (Bool) -> Void
+    init(onReadyChanged: @escaping (Bool) -> Void) { self.onReadyChanged = onReadyChanged }
 
     func attach(to layer: AVPlayerLayer) {
+      readyObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+        let ready = layer.isReadyForDisplay
+        DispatchQueue.main.async { self?.onReadyChanged(ready) }
+      }
       guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
       if let controller = AVPictureInPictureController(playerLayer: layer) {
         controller.delegate = self
@@ -656,6 +759,8 @@ struct Video: UIViewRepresentable {
     }
 
     func detach() {
+      readyObservation?.invalidate()
+      readyObservation = nil
       if let activeObserver {
         NotificationCenter.default.removeObserver(activeObserver)
         self.activeObserver = nil

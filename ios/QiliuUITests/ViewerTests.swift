@@ -112,6 +112,12 @@ final class ViewerTests: XCTestCase {
     XCTAssertTrue(app.buttons["TV Tokyo"].waitForExistence(timeout: 5))
     XCTAssertFalse(app.staticTexts["TVer 民放五大台"].exists)
     XCTAssertFalse(app.buttons["japanOfficialDisclosure"].exists)
+    let authorized = app.buttons["authorizedTV-ann-news24"]
+    for _ in 0..<4 where !authorized.isHittable { app.swipeUp() }
+    XCTAssertTrue(authorized.waitForExistence(timeout: 5))
+    authorized.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["authorizedTVFixture"].waitForExistence(timeout: 5))
+    app.buttons["完成"].tap()
     let native = XCTAttachment(screenshot: app.screenshot())
     native.name = "日本原生播放频道"
     native.lifetime = .keepAlways

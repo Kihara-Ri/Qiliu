@@ -66,6 +66,8 @@ struct PlaybackDiagnosticsSheet: View {
       }
       .foregroundStyle(palette.muted)
       diagnosis(report.result)
+      if let size = report.dimensions { Text("解码尺寸："+size).font(.caption).foregroundStyle(palette.muted) }
+      if report.observedFrame { Text(report.displayReady ? "显示层曾准备好" : "解码后尚未观察到显示层就绪").font(.caption).foregroundStyle(palette.muted) }
       if report.observedFrame && report.result != .videoDecoded {
         Label("本次连接曾实际解码视频帧", systemImage: "checkmark.circle")
           .font(.caption)

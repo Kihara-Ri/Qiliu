@@ -23,7 +23,7 @@ struct TVDirectoryNavigationTests {
     expect(TVDirectoryCatalog.all([dupe], favorites: [dupe], recent: []).first?.id == dupe.id, "Preserve exact user-chosen variant")
     expect(TVDirectoryCatalog.excluding([jp, news], shown: [jp]).map(\.id) == [news.id], "No nearby duplicated cards")
     expect(TVDirectoryCatalog.regions(tv, preferred: ["JP", "CN"]).first?.code == "JP", "Preferred locale ordering")
-    expect(TVDirectoryCatalog.regions(tv, preferred: []).first(where: { $0.code == "JP" })?.count == 3, "Country count from unique entries")
+    expect(TVDirectoryCatalog.regions(tv, preferred: []).first(where: { $0.code == "JP" })?.count == 5, "Country count from unique entries including publisher feeds")
     expect(TVDirectoryCatalog.search("テレビ東京", sources: tv, favoriteIDs: [], recent: [], preferred: ["US"]).first?.id == jp.id, "Alias search across entire directory")
     expect(TVDirectoryCatalog.search("央视一套", sources: tv, favoriteIDs: [], recent: [], preferred: ["JP"]).first?.id == cctv.id, "Chinese common alias")
     expect(TVDirectoryCatalog.search("World News", sources: tv, favoriteIDs: [TVDirectoryCatalog.identity(saved)], recent: [], preferred: ["JP"]).first?.id == us.id, "Exact name outranks favorite prefix")
@@ -35,6 +35,14 @@ struct TVDirectoryNavigationTests {
       expect(TVDirectoryCatalog.nativeSearch(alias, sources: tv, favoriteIDs: [], recent: [], preferred: []).first?.id == jp.id, "TV Tokyo native alias")
     }
 
+    let publicSource = TVPublicSources.channels.first!
+    let stale = source(publicSource.id, "Old mirror", "JP")
+    expect(TVPublicSources.preferred(stale).lines == publicSource.lines, "Publisher source replaces unverified old routes")
+    expect(TVPublicSources.preferred(jp) == jp, "Do not rewrite unrelated source")
+    expect(TVDirectoryCatalog.all([], favorites: [], recent: []).contains(publicSource), "Publisher feeds available before directory load")
+    expect(TVAuthorizedNews.search("朝日新闻").first?.videoID == "coYw-eVU0Ks", "Approved embed search")
+    expect(TVAuthorizedNews.search("TVer").isEmpty && TVAuthorizedNews.search("ABEMA").isEmpty, "Unsupported platforms not advertised")
+    expect(TVAuthorizedNews.referrer(bundleID: "io.example.Test") == "https://io.example.test", "Embed uses required app identity")
     let noLine = Source(title: "TV Tokyo", id: "iptv:TVTokyo.jp", country: "JP")
     let webPage = Source(title: "TV Tokyo", id: "official.tv-tokyo", lines: [URL(string: "https://example.invalid/page")!], country: "JP")
     expect(TVDirectoryCatalog.nativeSearch("东京台", sources: [noLine, webPage], favoriteIDs: [], recent: [], preferred: []).isEmpty, "No web substitute for missing media")
