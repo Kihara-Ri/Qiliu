@@ -34,6 +34,23 @@ import Foundation
     var varied = gray
     for i in stride(from: 0, to: varied.count, by: 16) { varied[i] = 0; varied[i+1] = 200 }
     expect(TVFrameTone.classify(rgba: varied) == .normal, "Real detail not classified gray")
+    var blocks = gray
+    for y in 0..<16 {
+      for x in 0..<16 {
+        let i = (y*16+x)*4
+        let v = UInt8([158, 142, 174, 159][x/4])
+        blocks[i] = y < 3 ? UInt8((x*21+y*9)%256) : v
+        blocks[i+1] = y < 3 ? UInt8((x*15+y*33)%256) : v+9
+        blocks[i+2] = v+2
+      }
+    }
+    expect(TVFrameTone.classify(rgba: blocks) == .neutralGray, "Gray vertical blocks with detailed top")
+    var monochrome = gray
+    for y in 0..<16 { for x in 0..<16 {
+      let i = (y*16+x)*4; let v = UInt8(40 + (y*9 + x*7)%170)
+      monochrome[i] = v; monochrome[i+1] = v; monochrome[i+2] = v
+    }}
+    expect(TVFrameTone.classify(rgba: monochrome) == .normal, "Grayscale picture with vertical detail is not gray block")
     var tone = TVGrayFrameEvidence()
     tone.observe(.neutralGray, at: 0)
     tone.observe(.neutralGray, at: 1.9)
@@ -41,7 +58,9 @@ import Foundation
     tone.observe(.neutralGray, at: 3.8)
     expect(tone.persistentGray, "Sustained gray triggers retry")
     tone.observe(.normal, at: 5)
-    expect(!tone.persistentGray && tone.normalObserved, "Valid frame clears gray evidence")
+    expect(!tone.persistentGray && tone.normalObserved && !tone.stableNormal, "One valid frame clears without confirming playback")
+    tone.observe(.normal, at: 7)
+    expect(tone.stableNormal, "Two valid samples are required")
     print("\(checks) decoder fallback contracts passed")
   }
 }

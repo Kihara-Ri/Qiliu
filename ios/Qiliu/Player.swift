@@ -520,7 +520,7 @@ final class Playback: ObservableObject {
       let wantsVLC = ProcessInfo.processInfo.arguments.contains("-compatibility")
       let out = URL.documentsDirectory.appending(path: wantsVLC ? "synthetic-vlc-result.txt" : "synthetic-tv-result.txt")
       var results: [String] = []
-      for name in ["synthetic-h264.mp4", "synthetic-hevc.mp4", "synthetic-audio.m4a"] + (wantsVLC ? ["synthetic-gray.mp4"] : []) {
+      for name in ["synthetic-h264.mp4", "synthetic-hevc.mp4", "synthetic-audio.m4a"] + (wantsVLC ? ["synthetic-gray.mp4", "synthetic-gray-blocks.mp4"] : []) {
         let path = URL.documentsDirectory.appending(path: name)
         guard FileManager.default.fileExists(atPath: path.path) else { results.append(name + " missing"); continue }
         let source = Source(title: "务实测试 " + name, id: "iptv:QiliuSynthetic.jp", lines: [path], country: "JP")
@@ -609,8 +609,8 @@ final class Playback: ObservableObject {
       // A decoder counter is not proof of useful content. Allow the initial
       // frame check a few seconds, but don't block legitimate playback forever
       // if the backend cannot produce a local diagnostic snapshot.
-      let pictureCheckReady = !checkGray || grayEvidence.normalObserved
-        || (grayEvidence.grayCount == 0 && pictureFirstSeen.map { Date().timeIntervalSince($0) >= 5 } == true)
+      let pictureCheckReady = !checkGray || grayEvidence.stableNormal
+        || (!grayEvidence.normalObserved && grayEvidence.grayCount == 0 && pictureFirstSeen.map { Date().timeIntervalSince($0) >= 5 } == true)
       if evidence.observedPicture && pictureCheckReady && !started {
         if let i = lineDiagnostics.firstIndex(where: { $0.id == id }) {
           lineDiagnostics[i].dimensions = "\(Int(data.size.width))x\(Int(data.size.height))"
@@ -618,7 +618,7 @@ final class Playback: ObservableObject {
         }
         displayReady = true
         updateLine(id, .videoDecoded, frame: true)
-        TVViewingHistory.record(source, store: defaults)
+        if !checkGray || grayEvidence.stableNormal { TVViewingHistory.record(source, store: defaults) }
         defaults.set(try? JSONEncoder().encode(source), forKey: "last")
         message = ""
         notice = "兼容内核 · 已检测到视频输出（暂不支持画中画）"

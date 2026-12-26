@@ -57,7 +57,7 @@ enum PlaybackDiagnosis: Equatable {
     case .videoMissing: return "播放时钟持续推进约 12 秒，但播放器仍未输出视频帧。可能是仅音频、源站或解码异常；不能据此确定地区限制。"
     case .displayMissing: return "解码器已输出帧，但可见的 AVPlayerLayer 没有报告可显示画面；已尝试重新初始化显示层。"
     case .blackVideo: return "抽样帧持续接近黑色；可能来自源站、内容本身或解码异常，不能据此认定地区原因。"
-    case .grayVideo: return "已解码并输出视频，但多个相隔数秒的采样画面接近均匀灰色，疑似画面异常；不能据此认定地区限制。"
+    case .grayVideo: return "已解码并输出视频，但多个相隔数秒的采样画面呈大面积均匀灰色或纵向块状异常，疑似花屏；不能据此认定地区限制。"
     case .http(let status):
       switch status {
       case 401: return "服务器要求身份验证。"
