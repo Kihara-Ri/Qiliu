@@ -416,6 +416,7 @@ final class Playback: ObservableObject {
     let reportID = beginLine(url)
     if isHuya { item.preferredForwardBufferDuration = 5 }
     let isCCTV = source.id.hasPrefix("https://tv.cctv.com/")
+    let requiresTVPicture = TVDirectoryCatalog.isTV(source)
     var videoEvidence = VideoStartupEvidence()
     // An audio clock alone must not mark a Huya video session as successful.
     var startupProbe: AVPlayerItemVideoOutput? =
@@ -558,9 +559,9 @@ final class Playback: ObservableObject {
         && (!previous.isFinite || time - previous >= 0.1 || previous - time > 1)
       {
         videoEvidence.observe(frame: observedFrame, advancing: !isPaused, interval: 0.4)
-        if isCCTV && !videoEvidence.ready {
+        if requiresTVPicture && !videoEvidence.ready {
           // A playing audio clock is not a usable TV picture. Keep the
-          // connecting state and try the next advertised rendition if needed.
+          // connecting state and try the next available source line if needed.
           if videoEvidence.advancingWithoutFrame <= 0.5 { updateLine(reportID, .clockAdvanced) }
           if videoEvidence.missingVideo {
             outcome = .videoMissing

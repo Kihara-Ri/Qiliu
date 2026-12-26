@@ -18,6 +18,10 @@ enum TVViewingHistory {
     return TVDirectoryCatalog.unique(list.filter(TVDirectoryCatalog.isTV))
   }
 
+  static func hasPlayed(_ source: Source, in history: [Source]) -> Bool {
+    history.contains { TVDirectoryCatalog.identity($0) == TVDirectoryCatalog.identity(source) && $0.lines == source.lines }
+  }
+
   static func remove(_ source: Source, store: UserDefaults = .standard) {
     let list = read(store: store).filter { identityOf($0) != identityOf(source) }
     if let data = try? JSONEncoder().encode(list) { store.set(data, forKey: key) }
@@ -162,6 +166,31 @@ enum TVDirectoryCatalog {
     return source.title
   }
 
+  /// Localized channel names are metadata, not playable URLs. Scope aliases
+  /// to the real catalog identity so a different station is never substituted.
+  static func aliases(_ source: Source) -> [String] {
+    let channel = ChannelLogoSelection.catalogID(source.id)?.lowercased() ?? ""
+    let names: [String]
+    switch channel {
+    case "tvtokyo.jp": names = ["东京台", "东京电视台", "東京テレビ", "東京電視台", "テレ東", "テレビ東京", "TV Tokyo"]
+    case "tvasahi.jp": names = ["朝日电视台", "电视朝日", "テレビ朝日", "テレ朝", "TV Asahi"]
+    case "fujitv.jp": names = ["富士电视台", "フジテレビ", "Fuji TV"]
+    case "nhkgeneraltv.jp": names = ["NHK 综合", "NHK 総合", "NHK総合テレビ", "NHK G"]
+    case "nhkworldjapan.jp": names = ["NHK World", "NHK 国际", "NHK国际台", "NHKワールド"]
+    case "tokyomx.jp", "tokyomx1.jp", "tokyomx2.jp": names = ["TOKYO MX", "东京MX", "東京MX", "東京メトロポリタンテレビジョン"]
+    case "weathernews.jp": names = ["Weathernews", "日本天气", "天气新闻", "ウェザーニュース"]
+    default: names = []
+    }
+    return (source.aliases ?? []) + names
+  }
+
+  /// Only media-backed channel rows can be searched. External pages never
+  /// qualify as TV channels and a failed/missing source is not replaced with a link.
+  static func nativeSearch(_ raw: String, sources: [Source], favoriteIDs: Set<String>,
+    recent: [String], preferred: [String]) -> [Source] {
+    search(raw, sources: sources.filter(isTV), favoriteIDs: favoriteIDs, recent: recent, preferred: preferred)
+  }
+
   /// Exact name/alias outranks prefix and substring; only tie-breaking uses
   /// explicit favorites, confirmed recent viewing and chosen local regions.
   static func search(_ raw: String, sources: [Source], favoriteIDs: Set<String>,
@@ -169,7 +198,7 @@ enum TVDirectoryCatalog {
     let query = normalize(raw)
     guard !query.isEmpty else { return [] }
     func score(_ source: Source) -> Int? {
-      let names = [channelName(source), source.displayTitle] + (source.aliases ?? [])
+      let names = [channelName(source), source.displayTitle] + aliases(source)
       let normalized = names.map(normalize)
       if normalized.contains(query) { return 0 }
       if normalized.contains(where: { $0.hasPrefix(query) }) { return 1 }

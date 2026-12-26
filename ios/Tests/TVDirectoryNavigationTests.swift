@@ -32,8 +32,13 @@ struct TVDirectoryNavigationTests {
     expect(TVQuickRegions.current(TVQuickRegions.encode(["US", "FR"])).count == 2, "Editable quick countries persist")
     expect(TVQuickRegions.current(TVQuickRegions.encode([])).isEmpty, "User can clear quick list")
     for alias in ["东京台", "テレ東", "东京电视台", "TV Tokyo"] {
-      expect(OfficialTVEntry.search(alias).first?.id == "official.tv-tokyo", "TV Tokyo official alias")
+      expect(TVDirectoryCatalog.nativeSearch(alias, sources: tv, favoriteIDs: [], recent: [], preferred: []).first?.id == jp.id, "TV Tokyo native alias")
     }
+
+    let noLine = Source(title: "TV Tokyo", id: "iptv:TVTokyo.jp", country: "JP")
+    let webPage = Source(title: "TV Tokyo", id: "official.tv-tokyo", lines: [URL(string: "https://example.invalid/page")!], country: "JP")
+    expect(TVDirectoryCatalog.nativeSearch("东京台", sources: [noLine, webPage], favoriteIDs: [], recent: [], preferred: []).isEmpty, "No web substitute for missing media")
+    expect(TVDirectoryCatalog.nativeSearch("东京台", sources: [jp], favoriteIDs: [], recent: [], preferred: []).first?.lines == jp.lines, "Search preserves native playback routes")
 
     let u = URL(string: "https://example.invalid/private?sig=secret")!
     let custom = TVCustomSources.entry(name: "My TV", url: u, country: "JP", categories: "Music")!
@@ -54,8 +59,9 @@ struct TVDirectoryNavigationTests {
     #EXTINF:-1,Insecure
     http://example.invalid/live.m3u8
     """
-    let imported = try TVCustomSources.parseM3U(Data(fixture.utf8), existing: [custom])
+    let imported = try TVCustomSources.parseM3U(Data(fixture.utf8), existing: [custom], defaultCountry: "JP")
     expect(imported.sources.count == 1 && imported.duplicates == 1 && imported.rejected == 1, "M3U parsing, dedup and rejection")
+    expect(imported.sources[0].country == "JP", "Regional import uses selected country")
     expect(imported.sources[0].title == "Imported" && imported.sources[0].categories == ["World, News"], "Quoted group-title retained")
     expect((try? TVCustomSources.parseM3U(Data("#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:4,\nhttps://example.invalid/segment.ts".utf8), existing: [])) == nil, "Reject HLS segment playlist")
     expect((try? TVCustomSources.parseM3U(Data(repeating: 0, count: 1_000_001), existing: [])) == nil, "Bounded input size")
@@ -73,6 +79,10 @@ struct TVDirectoryNavigationTests {
     TVCustomSources.save([custom], store: store)
     TVViewingHistory.record(custom, store: store)
     expect(TVViewingHistory.read(store: store).map(\.id) == [custom.id, dupe.id], "Recent history dedup and current ordering")
+    expect(TVViewingHistory.hasPlayed(custom, in: TVViewingHistory.read(store: store)), "Confirmed exact source")
+    var changedRoute = custom
+    changedRoute.lines = [URL(string: "https://example.invalid/changed.m3u8")!]
+    expect(!TVViewingHistory.hasPlayed(changedRoute, in: TVViewingHistory.read(store: store)), "Changed route needs fresh evidence")
     TVViewingHistory.remove(custom, store: store)
     expect(TVViewingHistory.read(store: store).map(\.id) == [dupe.id], "Deletion clears only custom recent entry")
     TVCustomSources.save([edited], store: store)

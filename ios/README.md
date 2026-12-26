@@ -76,23 +76,23 @@ Shared/
 
 规则：颜色只表达含义。界面代码不再直接写 `Color.white.opacity(...)`、`.black`、`.orange` 或 `.red`；视频本身和遮罩用的纯黑除外。应用固定深色外观。
 
-## 电视台标、官方观看与线路诊断
+## 电视台标、原生观看与线路诊断
 
 - IPTV 台标来自 iptv-org 独立的 `logos.json`（只选择在用的 HTTPS 栅格图，频道主台标优先于分台；没有可用图时保留中性占位）。CCTV-1／13 也有目录中确认的台标。台标索引在本机缓存 24 小时，图片按约 192px 降采样、内存去重；台标加载失败不影响频道列表。
 - 电视默认进入「常用」，仅展示明确收藏的电视频道、实际成功观看后记录的近期频道（同一频道不会重复展示）、可编辑的常用地区和少量精选入口；默认地区依据系统地区与首选语言并建议中国／日本。其余频道进入「全部频道」，先按国家地区浏览，再按语言和类别筛选。
-- 输入关键词会按名称、常见别名及全目录相关度搜索，精确匹配优先，收藏、近期观看和常用地区作为同级排序因素。「东京台」「テレ東」「东京电视台」显示电视东京官方入口，不冒充直链。
+- 输入关键词会按名称、常见别名及全目录相关度搜索，精确匹配优先，收藏、近期观看和常用地区作为同级排序因素。「东京台」「テレ東」「东京电视台」匹配实际有媒体线路的电视东京条目，直接由应用内播放器尝试；无线路时不以官网入口替代。
 - 自定义频道与 IPTV 目录、收藏及主播订阅相互独立。用户可手动输入 HTTPS 地址、名称、地区和类型，或选择 UTF-8 M3U 频道文件（1 MB／200 个频道，过滤重复和非 HTTPS 项，拒绝 HLS 媒体分片清单）。导入只解析本地文件，不连接其中地址；删除源会移除其近期观看记录。自定义地址只在本机保存，不嵌入源 ID；列表标为待验证。
 - 常用／搜索／自定义频道模型使用无网络的合成测试：
   ```sh
   swiftc ios/Qiliu/Sources.swift ios/Qiliu/Resolver.swift \
-    ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,OfficialTVEntry}.swift \
+    ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,CCTVPlaybackPolicy}.swift \
     ios/Tests/{TVDirectoryTestSupport,TVDirectoryNavigationTests}.swift -o /tmp/qiliu-tv-directory-tests
   /tmp/qiliu-tv-directory-tests
   ```
 
-- 日本快捷筛选包含独立的官方网页／播放器入口：电视东京、TVer 民放五系列、TOKYO MX、ウェザーニュース LiVE、NHK WORLD-JAPAN 官方国际版 App。官方页面遵循原有节目时段、登录和地区权限；不伪装成原生 HLS。社区 IPTV 目录中的条目只有静态格式筛选，不证明线路授权、可访问或可播。
-- 播放失败时使用「线路诊断」，查看 AVFoundation 的逐线路实际结果；播放时钟、真实解码帧、HTTP 错误、授权、解码、超时及未知原因分开显示。HTTP 403 不自动归因为地区限制。手动「检查线路清单」最多读取前 5 条明确 HTTPS .m3u8 的有限文本；不读取媒体分片、密钥或许可证。检查结果只说明清单是否可读及声明的编码／保护信号。
-- 测试通过纯合成 manifest / NSError / logo 记录，无媒体请求：`swiftc ios/Qiliu/Model/ChannelLogos.swift ios/Qiliu/Model/PlaybackDiagnosis.swift ios/Tests/TVLineDiagnosisTests.swift -o /tmp/qiliu-tv-tests && /tmp/qiliu-tv-tests`。`ViewerTests.testTVDiagnosticsAndOfficialJapanEntrance` 使用合成失败数据，不打开任何直播或外部页面。
+- 日本地区与其他地区一致，只显示带媒体线路的频道和用户添加的自定义源，不显示外部官网。社区 IPTV 目录中的条目只有静态格式筛选，不证明线路授权、可访问或可播；「曾成功播放」只表示本机曾观察到实际解码帧，不是当前可用保证。
+- 播放失败时使用「线路诊断」，查看 AVFoundation 的逐线路实际结果；电视台起播必须观察到真实解码帧；播放时钟、真实解码帧、HTTP 错误、授权、解码、超时及未知原因分开显示。HTTP 403 不自动归因为地区限制。手动「检查线路清单」最多读取前 5 条明确 HTTPS .m3u8 的有限文本；不读取媒体分片、密钥或许可证。检查结果只说明清单是否可读及声明的编码／保护信号。
+- 测试通过纯合成 manifest / NSError / logo 记录，无媒体请求：`swiftc ios/Qiliu/Model/ChannelLogos.swift ios/Qiliu/Model/PlaybackDiagnosis.swift ios/Tests/TVLineDiagnosisTests.swift -o /tmp/qiliu-tv-tests && /tmp/qiliu-tv-tests`。`ViewerTests.testTVDiagnosticsAndNativeJapanChannels` 使用合成失败数据，不打开任何直播或外部页面。
 
 ## 播放实现
 

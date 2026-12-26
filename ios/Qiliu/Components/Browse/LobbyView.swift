@@ -43,9 +43,8 @@ struct LobbyView: View {
           } else if !error.isEmpty {
             Text(error).font(.footnote).foregroundStyle(palette.danger)
           } else {
-            if !OfficialTVEntry.search(trimmed).isEmpty { TVSearchSection(channels: $channels, query: trimmed, onPlay: onPlay) }
+            TVSearchSection(channels: $channels, query: trimmed, onPlay: onPlay)
             AnchorResults(hits: anchorHits, failures: anchorFailures, searching: searchingAnchors, limit: 6, onRetry: onRetrySearch, onPlay: onPlayHit)
-            if OfficialTVEntry.search(trimmed).isEmpty { TVSearchSection(channels: $channels, query: trimmed, onPlay: onPlay) }
           }
         }
 

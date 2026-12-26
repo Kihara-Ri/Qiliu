@@ -21,8 +21,8 @@ struct TVChannelList: View {
 
   private var preferred: [String] { TVQuickRegions.current(quickSetting) }
   private var directory: [Source] {
-    TVDirectoryCatalog.all(channels, favorites: model.favorites.filter { !TVCustomSources.isCustom($0) },
-      recent: recent.filter { !TVCustomSources.isCustom($0) })
+    TVDirectoryCatalog.unique(custom + TVDirectoryCatalog.all(channels, favorites: model.favorites.filter { !TVCustomSources.isCustom($0) },
+      recent: recent.filter { !TVCustomSources.isCustom($0) }))
   }
   private var favorites: [Source] {
     TVDirectoryCatalog.enrich(model.favorites, using: directory + custom)
@@ -79,7 +79,7 @@ struct TVChannelList: View {
       TVQuickRegionsSheet(stored: $quickSetting, available: regions.map(\.code))
     }
     .sheet(isPresented: $managingSources) {
-      TVCustomSourceManager(entries: $custom)
+      TVCustomSourceManager(entries: $custom, defaultCountry: filters.country)
     }
   }
 
@@ -155,7 +155,6 @@ struct TVChannelList: View {
         sectionHeader("精选电视", icon: "tv")
         VStack(spacing: 1) { ForEach(curated) { row($0) } }
       }
-      JapanOfficialLinks(showDetails: false)
 
       if favorites.isEmpty && recentTV.isEmpty {
         Text("点频道旁的书签加入我的电视收藏，成功观看后会自动出现在最近观看。")
@@ -200,7 +199,7 @@ struct TVChannelList: View {
           SourceAvatar(source: source, size: 36)
           VStack(alignment: .leading, spacing: 3) {
             Text(source.title).font(.subheadline).foregroundStyle(palette.ink).lineLimit(1)
-            Text(recent.contains(where: { $0.id == source.id }) ? "自定义 · 最近观看" : "自定义 · 待验证")
+            Text(TVViewingHistory.hasPlayed(source, in: recent) ? "自定义 · 最近观看" : "自定义 · 待验证")
               .font(.caption).foregroundStyle(palette.muted)
           }
           Spacer()
@@ -259,7 +258,7 @@ struct TVChannelList: View {
             Text(TVDirectoryCatalog.flag(item.code)).accessibilityHidden(true)
             Text(TVDirectoryCatalog.regionName(item.code)).font(.subheadline)
             Spacer()
-            Text(item.count > 0 ? "\(item.count) 个" : item.code == "JP" ? "官方入口" : "")
+            Text("\(item.count) 个")
               .font(.caption).foregroundStyle(palette.muted)
             Image(systemName: "chevron.right").font(.caption2).foregroundStyle(palette.muted)
           }
@@ -288,9 +287,6 @@ struct TVChannelList: View {
   private func regionList(_ country: String) -> some View {
     let local = directory.filter { $0.country == country && filters.matches($0) }
     VStack(alignment: .leading, spacing: 12) {
-      if country == "JP" && filters.language.isEmpty && filters.category.isEmpty {
-        JapanOfficialLinks(showDetails: true)
-      }
       loading
 
       if country == "CN" {
@@ -300,28 +296,28 @@ struct TVChannelList: View {
         if !cctv.isEmpty { sectionHeader("央视", icon: "tv"); ForEach(cctv) { row($0) } }
         if !news.isEmpty { sectionHeader("新闻", icon: "newspaper"); ForEach(news) { row($0) } }
         if !others.isEmpty { sectionHeader("地方与其他频道", icon: "list.bullet"); ForEach(others) { row($0) } }
-      } else if country == "JP" {
-        let officialIDs = Set(OfficialTVEntry.japan.flatMap(\.excludedCatalogIDs).map { "channel:" + $0.lowercased() })
-        let other = local.filter { !officialIDs.contains(TVDirectoryCatalog.identity($0)) }
-        let sameName = local.filter { officialIDs.contains(TVDirectoryCatalog.identity($0)) }
-        if !other.isEmpty { directoryLabel; ForEach(other) { row($0) } }
-        if !sameName.isEmpty {
-          DisclosureGroup("官方入口同名的社区线路（未验证）") {
-            ForEach(sameName) { row($0) }
-          }.font(.footnote)
-        }
       } else if !local.isEmpty {
         directoryLabel
         ForEach(local) { row($0) }
       }
       if local.isEmpty && (!channels.isEmpty || !loadError.isEmpty) {
-        Text("暂无匹配的目录频道。").font(.footnote).foregroundStyle(palette.muted)
+        Text("当前没有匹配的播放线路。").font(.footnote).foregroundStyle(palette.muted)
+      }
+      if country == "JP" {
+        Text("这里只列有原生播放线路的频道。没有线路的电视台不会以网页入口充数。")
+          .font(.caption).foregroundStyle(palette.muted)
+        Button { managingSources = true } label: {
+          Label("添加自己的直播源", systemImage: "plus")
+            .font(.footnote.weight(.medium))
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(palette.fill, in: RoundedRectangle(cornerRadius: 10))
+        }.buttonStyle(.plain)
       }
     }
   }
 
   private var directoryLabel: some View {
-    Text("社区目录 · 线路未验证").font(.caption).foregroundStyle(palette.muted)
+    Text("应用内播放 · 线路质量因来源而异").font(.caption).foregroundStyle(palette.muted)
       .padding(.horizontal, 4)
   }
 
@@ -334,7 +330,9 @@ struct TVChannelList: View {
   }
 
   private func row(_ source: Source) -> some View {
-    SourceRow(source: source, category: source.country.map(TVDirectoryCatalog.regionName) ?? "", compact: true) {
+    SourceRow(source: source,
+      status: TVViewingHistory.hasPlayed(source, in: recent) ? "曾成功播放" : "线路待验证",
+      category: source.country.map(TVDirectoryCatalog.regionName) ?? "", compact: true) {
       onPlay(source)
     }
   }

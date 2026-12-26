@@ -12,13 +12,13 @@ struct TVCustomSourceEditor: View {
   @State private var category: String
   @State private var error = ""
 
-  init(existing: Source?, allEntries: [Source], onSave: @escaping (Source) -> Void) {
+  init(existing: Source?, allEntries: [Source], defaultCountry: String = "", onSave: @escaping (Source) -> Void) {
     self.existing = existing
     self.allEntries = allEntries
     self.onSave = onSave
     _title = State(initialValue: existing?.title ?? "")
     _address = State(initialValue: existing?.lines.first?.absoluteString ?? "")
-    _country = State(initialValue: existing?.country ?? "")
+    _country = State(initialValue: existing == nil ? defaultCountry : existing?.country ?? "")
     _category = State(initialValue: existing?.categories?.first ?? "")
   }
 
@@ -71,6 +71,7 @@ struct TVCustomSourceEditor: View {
 struct TVCustomSourceManager: View {
   @Environment(\.dismiss) var dismiss
   @Binding var entries: [Source]
+  var defaultCountry: String = ""
   private struct EditRequest: Identifiable { let id = UUID(); let source: Source? }
   @State private var editor: EditRequest?
   @State private var importing = false
@@ -90,7 +91,7 @@ struct TVCustomSourceManager: View {
             Label("导入 M3U 文件", systemImage: "document.badge.plus")
           }
           .disabled(entries.count >= TVCustomSources.maximumSources)
-          Text("最多 200 个频道。仅导入本地 M3U 频道列表，最大 1 MB，不会读取媒体分片。")
+          Text("最多 200 个频道。仅导入本地 M3U 频道列表，最大 1 MB，不会读取媒体分片。" + (defaultCountry.isEmpty ? "" : " 新增频道默认归入" + TVDirectoryCatalog.regionName(defaultCountry) + "。"))
             .font(.caption).foregroundStyle(.secondary)
         }
         Section("自定义频道") {
@@ -115,7 +116,7 @@ struct TVCustomSourceManager: View {
       .navigationBarTitleDisplayMode(.inline)
       .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
       .sheet(item: $editor) { request in
-        TVCustomSourceEditor(existing: request.source, allEntries: entries) { source in
+        TVCustomSourceEditor(existing: request.source, allEntries: entries, defaultCountry: defaultCountry) { source in
           if let index = entries.firstIndex(where: { $0.id == source.id }) {
             entries[index] = source
           } else if entries.count < TVCustomSources.maximumSources { entries.append(source) }
@@ -132,7 +133,7 @@ struct TVCustomSourceManager: View {
           let file = try FileHandle(forReadingFrom: url)
           defer { try? file.close() }
           let bytes = try file.read(upToCount: TVCustomSources.maximumFileBytes + 1) ?? Data()
-          let result = try TVCustomSources.parseM3U(bytes, existing: entries)
+          let result = try TVCustomSources.parseM3U(bytes, existing: entries, defaultCountry: defaultCountry)
           entries.append(contentsOf: result.sources)
           TVCustomSources.save(entries, store: TVDirectoryStorage.defaults)
           resultMessage = "新增 \(result.sources.count) 个，跳过重复 \(result.duplicates) 个，未导入 \(result.rejected) 个。全部尚未验证。"

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Keyword results are shown only for actual input. TV search covers the whole
-/// catalog and exposes official entrypoints independently of native media.
+/// catalog and shows native-playback channel rows only.
 struct SearchResults: View {
   @EnvironmentObject var model: Playback
   let query: String
@@ -22,7 +22,7 @@ struct SearchResults: View {
   var body: some View {
     ScrollView {
       LazyVStack(alignment: .leading, spacing: 14) {
-        let tvFirst = preferTelevision || !OfficialTVEntry.search(query).isEmpty
+        let tvFirst = preferTelevision
         if tvFirst { television }
         AnchorResults(hits: hits, failures: failures, searching: searching, onRetry: onRetry, onPlay: onPlayHit)
         section("收藏", model.favorites.filter(matches))

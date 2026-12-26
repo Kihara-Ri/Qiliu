@@ -57,7 +57,7 @@ enum TVCustomSources {
 
   /// Parse user-selected local channel lists, never HLS media/master playlists.
   /// Do not fetch URLs in the list or import segment/key/license lines.
-  static func parseM3U(_ data: Data, existing: [Source]) throws -> ImportResult {
+  static func parseM3U(_ data: Data, existing: [Source], defaultCountry: String = "") throws -> ImportResult {
     guard data.count <= maximumFileBytes else { throw Issue("M3U 文件超过 1 MB") }
     guard let raw = String(data: data, encoding: .utf8) else { throw Issue("请选择 UTF-8 M3U 文件") }
     let text = raw.trimmingCharacters(in: CharacterSet(charactersIn: "\u{feff}"))
@@ -92,7 +92,7 @@ enum TVCustomSources {
       if line.isEmpty || line.hasPrefix("#") { continue }
       defer { title = nil; category = "" }
       guard let url = validatedURL(line), let name = title, !name.isEmpty,
-        let source = entry(name: String(name.prefix(100)), url: url, country: "", categories: category) else {
+        let source = entry(name: String(name.prefix(100)), url: url, country: defaultCountry, categories: category) else {
         result.rejected += 1; continue
       }
       guard seen.insert(url.absoluteString).inserted else { result.duplicates += 1; continue }

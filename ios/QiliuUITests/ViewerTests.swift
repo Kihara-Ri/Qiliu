@@ -84,7 +84,7 @@ final class ViewerTests: XCTestCase {
     XCTAssertEqual(count.value as? String, "0 位")
   }
 
-  @MainActor func testTVDiagnosticsAndOfficialJapanEntrance() {
+  @MainActor func testTVDiagnosticsAndNativeJapanChannels() {
     let app = XCUIApplication()
     app.launchArguments = ["-uiTest", "-tvDiagnosticsFixture"]
     XCUIDevice.shared.orientation = .portrait
@@ -109,13 +109,13 @@ final class ViewerTests: XCTestCase {
     let japan = app.buttons["japanCountryFilter"]
     XCTAssertTrue(japan.waitForExistence(timeout: 4))
     japan.tap()
-    XCTAssertTrue(app.buttons["japanOfficialDisclosure"].waitForExistence(timeout: 4))
-    XCTAssertTrue(app.staticTexts["テレビ東京"].waitForExistence(timeout: 4))
-    XCTAssertTrue(app.staticTexts["TVer 民放五大台"].exists)
-    let official = XCTAttachment(screenshot: app.screenshot())
-    official.name = "日本频道官方入口"
-    official.lifetime = .keepAlways
-    add(official)
+    XCTAssertTrue(app.buttons["TV Tokyo"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["TVer 民放五大台"].exists)
+    XCTAssertFalse(app.buttons["japanOfficialDisclosure"].exists)
+    let native = XCTAttachment(screenshot: app.screenshot())
+    native.name = "日本原生播放频道"
+    native.lifetime = .keepAlways
+    add(native)
     XCTAssertFalse(app.buttons["CCTV-1 综合"].exists)
     // No external page or media is opened by this test.
   }
@@ -177,10 +177,11 @@ final class ViewerTests: XCTestCase {
     XCTAssertTrue(address.waitForExistence(timeout: 10))
     address.tap()
     address.typeText("TV Tokyo")
-    XCTAssertTrue(app.staticTexts["テレビ東京"].waitForExistence(timeout: 8))
-    XCTAssertFalse(app.buttons["TV Tokyo"].exists)
+    let native = app.buttons["TV Tokyo"]
+    XCTAssertTrue(native.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.staticTexts["TVer 民放五大台"].exists)
     let searchShot = XCTAttachment(screenshot: app.screenshot())
-    searchShot.name = "电视东京官方搜索"
+    searchShot.name = "电视东京原生搜索"
     searchShot.lifetime = .keepAlways
     add(searchShot)
   }
