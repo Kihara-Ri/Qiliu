@@ -13,6 +13,8 @@ import {
   readSourceLibrary,
   readLastPlayedSource,
   removeFavorite,
+  restoreFavorite,
+  MAX_FAVORITES,
   updateActiveFavoriteMetadata,
   writeSourceLibrary,
   writeLastPlayedSource,
@@ -87,7 +89,7 @@ describe("persistent source library", () => {
     expect(activeFavorite(library)?.source).toBe("https://www.huya.com/196645");
   });
 
-  it("deduplicates favorites and promotes the active source", () => {
+  it("deduplicates favorites and keeps their order while switching", () => {
     const huya = normalizeLiveSource("https://huya.com/196645");
     const bilibili = normalizeLiveSource("https://live.bilibili.com/5050");
     if (!huya.ok || !bilibili.ok) throw new Error("test source should normalize");
@@ -97,11 +99,36 @@ describe("persistent source library", () => {
     library = addOrActivateSource(library, huya, 3);
     expect(library.favorites).toHaveLength(2);
     expect(library.activeId).toBe(huya.id);
-    expect(library.favorites[0].lastPlayedAt).toBe(3);
+    expect(library.favorites.map(f => f.id)).toEqual([bilibili.id, huya.id]);
+    expect(activeFavorite(library)?.lastPlayedAt).toBe(3);
 
     library = activateFavorite(library, bilibili.id, 4);
-    expect(library.favorites[0].id).toBe(bilibili.id);
+    expect(library.favorites.map(f => f.id)).toEqual([bilibili.id, huya.id]);
     expect(activeFavorite(library)?.source).toBe(bilibili.source);
+  });
+
+  it("puts a removed favorite back where it was", () => {
+    const rooms = ["1", "2", "3"].map(id => normalizeLiveSource(`https://huya.com/${id}`));
+    let library = emptySourceLibrary();
+    for (const room of rooms) if (room.ok) library = addFavoriteSource(library, room, 1);
+    const before = library;
+    const removed = library.favorites[1];
+    library = removeFavorite(library, removed.id);
+    expect(library.favorites).toHaveLength(2);
+    library = restoreFavorite(library, removed, 1);
+    expect(library).toEqual(before);
+    expect(restoreFavorite(library, removed, 0)).toBe(library);
+  });
+
+  it("refuses new favorites when full instead of dropping an old one", () => {
+    let library = emptySourceLibrary();
+    for (let id = 1; id <= MAX_FAVORITES + 1; id++) {
+      const room = normalizeLiveSource(`https://huya.com/${id}`);
+      if (room.ok) library = addFavoriteSource(library, room, id);
+    }
+    expect(library.favorites).toHaveLength(MAX_FAVORITES);
+    expect(library.favorites.some(f => f.id === "huya:1")).toBe(true);
+    expect(library.favorites.some(f => f.id === `huya:${MAX_FAVORITES + 1}`)).toBe(false);
   });
 
   it("does not change playback selection when a favorite is removed", () => {

@@ -1,0 +1,23 @@
+START www.huya.com/660000
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 1280x720
+WAIT status=1 http=-12312
+WAIT status=1 http=-12312
+GAP -4.050425684
+WAIT status=1 http=-12888
+WAIT status=1 http=1
+WAIT status=1 http=1
+RECONNECT samples=133 dt=28.981143986
+LINE qiliu-hls 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 1280x720
+WAIT status=1 http=-12660
+WAIT status=1 http=-12660
+WAIT status=1 http=-12660
+WAIT status=1 http=-12660
+WAIT status=1 http=-12660

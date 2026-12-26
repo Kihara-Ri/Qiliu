@@ -79,3 +79,150 @@ it("seeks into an available progressive live range instead of waiting at time ze
   expect(video.currentTime).toBeGreaterThan(162);
   expect(video.play).toHaveBeenCalledOnce();
 });
+
+it("does not play the next channel when a ready session is replaced in the same tick", async () => {
+  supervisor.start("iptv://channel/News.us");
+  await settle();
+  mocks.handlers.get(Events.FRAG_BUFFERED)!(Events.FRAG_BUFFERED, {});
+  supervisor.start("iptv://channel/Other.us");
+  await settle();
+  expect(video.play).not.toHaveBeenCalled();
+  mocks.handlers.get(Events.FRAG_BUFFERED)!(Events.FRAG_BUFFERED, {});
+  await settle();
+  expect(video.play).toHaveBeenCalledOnce();
+});
+
+it("discards a resolver result from before the network went offline", async () => {
+  let finish!: (value: unknown) => void;
+  mocks.invoke.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  supervisor.start("iptv://channel/News.us");
+  window.dispatchEvent(new Event("offline"));
+  window.dispatchEvent(new Event("online"));
+  await settle();
+  mocks.handlers.get(Events.FRAG_BUFFERED)!(Events.FRAG_BUFFERED, {});
+  await settle();
+  finish({ url: null, title: "stale" });
+  await settle();
+  expect(states[states.length - 1].phase).toBe("playing");
+  expect(video.play).toHaveBeenCalledOnce();
+});
+
+it("cancels metadata listeners and deadlines when stopping during replay startup", async () => {
+  mocks.invoke.mockResolvedValueOnce({
+    platform: "iptv", format: "hls", isReplay: true, isLive: false,
+    url: "https://example.com/replay.m3u8", startPositionSeconds: 120,
+  });
+  Object.assign(video, { readyState: 0 });
+  vi.stubGlobal("HTMLMediaElement", { HAVE_METADATA: 1, HAVE_NOTHING: 0 });
+  const remove = vi.spyOn(video, "removeEventListener");
+  const timers = vi.getTimerCount();
+  supervisor.start("iptv://channel/News.us");
+  await settle();
+  mocks.handlers.get(Events.FRAG_BUFFERED)!(Events.FRAG_BUFFERED, {});
+  await settle();
+  supervisor.stop();
+  await settle();
+  expect(remove).toHaveBeenCalledWith("loadedmetadata", expect.any(Function));
+  expect(vi.getTimerCount()).toBe(timers);
+  video.dispatchEvent(new Event("loadedmetadata"));
+  await settle();
+  expect(video.currentTime).toBe(0);
+  expect(video.play).not.toHaveBeenCalled();
+});
+
+it("ignores late autoplay rejection instead of muting the replacement channel", async () => {
+  video.muted = false;
+  let deny!: (error: Error) => void;
+  vi.mocked(video.play).mockImplementationOnce(() => new Promise((_, reject) => { deny = reject; }));
+  supervisor.start("iptv://channel/News.us");
+  await settle();
+  mocks.handlers.get(Events.FRAG_BUFFERED)!(Events.FRAG_BUFFERED, {});
+  await settle();
+  supervisor.start("iptv://channel/Other.us");
+  deny(new DOMException("blocked", "NotAllowedError"));
+  await settle();
+  expect(video.muted).toBe(false);
+  expect(video.play).toHaveBeenCalledOnce();
+});
+
+it("repairs four fatal HLS errors locally before requesting a new stream", async () => {
+  supervisor.start("iptv://channel/News.us");
+  await settle();
+  mocks.handlers.get(Events.FRAG_BUFFERED)!(Events.FRAG_BUFFERED, {});
+  await settle();
+  const fail = () => mocks.handlers.get(Events.ERROR)!(Events.ERROR, {
+    fatal: true, type: ErrorTypes.NETWORK_ERROR, details: ErrorDetails.FRAG_LOAD_ERROR,
+  });
+  for (let i = 0; i < 4; i++) {
+    fail();
+    await settle();
+  }
+  expect(states[states.length - 1].phase).toBe("playing");
+  expect(video.play).toHaveBeenCalledTimes(5);
+  fail();
+  expect(states[states.length - 1].phase).toBe("recovering");
+});
+
+async function pendingHlsPlay(play = new Promise<void>(() => {})) {
+  mocks.invoke.mockResolvedValueOnce({
+    platform: "cctv", format: "hls", isLive: true, url: "https://example.com/live.m3u8",
+    qualityOptions: [{ value: 480, label: "480p" }], lineCount: 1,
+  });
+  vi.mocked(video.play).mockReturnValueOnce(play);
+  supervisor.start("https://tv.cctv.com/live/cctv1/");
+  await settle();
+  mocks.handlers.get(Events.MANIFEST_PARSED)!(Events.MANIFEST_PARSED, {});
+  await settle();
+  expect(video.play).toHaveBeenCalledOnce();
+  return mocks.handlers.get(Events.ERROR)!;
+}
+
+it("retains the first unsupported codec error through pending play and permits manual quality change", async () => {
+  const fail = await pendingHlsPlay();
+  fail(Events.ERROR, { fatal: true, type: ErrorTypes.MEDIA_ERROR,
+    details: ErrorDetails.BUFFER_ADD_CODEC_ERROR, error: new DOMException("unsupported", "NotSupportedError") });
+  fail(Events.ERROR, { fatal: true, type: ErrorTypes.MEDIA_ERROR, details: ErrorDetails.BUFFER_APPEND_ERROR });
+  await settle();
+  await vi.advanceTimersByTimeAsync(30000);
+  video.dispatchEvent(new Event("error"));
+  expect(states[states.length - 1]?.phase).toBe("error");
+  expect(states[states.length - 1]?.detail).toContain("bufferAddCodecError");
+  supervisor.selectQuality(480);
+  await settle();
+  expect(states[states.length - 1]?.phase).toBe("connecting");
+  fail(Events.ERROR, { fatal: true, type: ErrorTypes.NETWORK_ERROR, details: ErrorDetails.FRAG_LOAD_ERROR });
+  await settle();
+  expect(states[states.length - 1]?.phase).toBe("connecting");
+});
+
+it("retries a fatal network failure during play with its HTTP status", async () => {
+  const fail = await pendingHlsPlay();
+  fail(Events.ERROR, { fatal: true, type: ErrorTypes.NETWORK_ERROR,
+    details: ErrorDetails.FRAG_LOAD_ERROR, response: { code: 502 } });
+  await settle();
+  expect(states[states.length - 1]?.phase).toBe("recovering");
+  expect(states[states.length - 1]?.detail).toContain("502");
+});
+
+it("allows one WebKit decode reset but reports repeated startup decode failures", async () => {
+  const fail = await pendingHlsPlay();
+  const reset = { fatal: false, type: ErrorTypes.MEDIA_ERROR, details: ErrorDetails.MEDIA_SOURCE_REQUIRES_RESET,
+    error: new Error("Media failed to decode") };
+  fail(Events.ERROR, reset);
+  await settle();
+  expect(states[states.length - 1]?.phase).toBe("connecting");
+  fail(Events.ERROR, reset);
+  await settle();
+  expect(states[states.length - 1]?.detail).toContain("解码");
+});
+
+it("preserves WebKit's decode failure when closing MediaSource aborts play", async () => {
+  let abort!: (error: Error) => void;
+  const fail = await pendingHlsPlay(new Promise<void>((_, reject) => { abort = reject; }));
+  fail(Events.ERROR, { fatal: false, type: ErrorTypes.MEDIA_ERROR,
+    details: ErrorDetails.MEDIA_SOURCE_REQUIRES_RESET, error: new Error("Media failed to decode") });
+  abort(new DOMException("The operation was aborted.", "AbortError"));
+  await settle();
+  expect(states[states.length - 1].phase).toBe("error");
+  expect(states[states.length - 1].detail).toContain("mediaSourceRequiresReset");
+});

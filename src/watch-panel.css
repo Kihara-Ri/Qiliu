@@ -1,0 +1,528 @@
+/* The switching panel and the status text share one neutral palette. Colour carries meaning only:
+   green marks a room that is live, the accent marks what is playing, saved or primary. */
+.settings-panel, .settings-modal, .sound-unlock, .hud, .stats-card, .lobby, .playback-notice {
+  --ink: #f4f2ef;
+  --muted: #b4b3b1;
+  --quiet: #a3a2a0;
+  --accent: #ffb58a;
+  --on-accent: #2a1710;
+  --accent-soft: #4a332a;
+  --line: rgb(255 255 255 / 11%);
+  --fill: rgb(255 255 255 / 7%);
+  --fill-strong: rgb(255 255 255 / 13%);
+  --live: #5fd39a;
+  --ground: #121316;
+  --panel: #1b1c1f;
+  --panel-raised: #2c2d31;
+  --danger: #ffadae;
+  --glass-rgb: 27 28 31;
+}
+[data-palette="ice"] :is(.settings-panel, .settings-modal, .sound-unlock, .hud, .stats-card, .lobby, .playback-notice) {
+  --accent: #93d5ff;
+  --on-accent: #0c2233;
+  --accent-soft: #263c4e;
+  --ground: #0f1319;
+  --panel: #181d24;
+  --panel-raised: #29303a;
+  --glass-rgb: 24 29 36;
+}
+.app-shell { --panel-width: 400px }
+
+/* ---------- Shell ---------- */
+.settings-panel {
+  --glass-alpha: 86%;
+  --panel-inset-top: max(16px, env(safe-area-inset-top));
+  position: fixed;
+  inset: 0 0 0 auto;
+  z-index: 4;
+  width: var(--panel-width);
+  overflow: clip;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  pointer-events: none;
+  transform: translate3d(calc(100% + 2px), 0, 0);
+  backface-visibility: hidden;
+  contain: layout paint style;
+  will-change: transform;
+  transition: transform 420ms var(--ease-toggle);
+  -webkit-app-region: no-drag;
+}
+@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+  .settings-panel {
+    background: rgb(var(--glass-rgb) / var(--user-glass-alpha, var(--glass-alpha)));
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .settings-panel { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none }
+}
+.settings-open .settings-panel { pointer-events: auto; transform: translate3d(0, 0, 0) }
+.settings-panel [hidden] { display: none !important }
+.settings-panel .bi { font: normal 15px/1 "Bootstrap Icons"; -webkit-font-smoothing: antialiased }
+.settings-panel button { border: 0; background: none; color: inherit; cursor: pointer }
+.settings-panel :is(button, input, summary, select):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+
+.bi-search::before { content: "\f52a" }
+.bi-chevron-left::before { content: "\f284" }
+.bi-chevron-right::before { content: "\f285" }
+.bi-bookmark::before { content: "\f1a2" }
+.bi-bookmark-fill::before { content: "\f199" }
+.bi-tv::before { content: "\f5ed" }
+.bi-pin-angle::before { content: "\f4eb" }
+.bi-pin-angle-fill::before { content: "\f4ea" }
+
+.panel-layer {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; min-height: 0;
+  transition: transform 320ms var(--ease-toggle), opacity 200ms ease, visibility 0s;
+}
+.panel-layer[inert] { visibility: hidden; opacity: 0; transition-delay: 0s, 0s, 320ms }
+#panel-watch[inert] { transform: translate3d(-24%, 0, 0) }
+#panel-settings[inert] { transform: translate3d(100%, 0, 0) }
+
+/* ---------- Search ---------- */
+.panel-top { display: flex; flex: none; align-items: center; gap: 4px; padding: var(--panel-inset-top) 124px 0 16px }
+.panel-search { position: relative; flex: 1; min-width: 0 }
+.panel-search > .bi { position: absolute; left: 13px; top: 15px; font-size: 14px; color: var(--muted); pointer-events: none }
+#panel-search {
+  width: 100%; height: 44px; padding: 0 44px 0 37px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: rgb(0 0 0 / 28%); color: var(--ink); font-size: 15px;
+}
+#panel-search::placeholder { color: var(--muted); opacity: 1 }
+#panel-search-clear, .panel-pin, .row-save {
+  display: grid; flex: none; width: 44px; height: 44px; padding: 0; place-items: center; border-radius: 10px; color: var(--muted);
+}
+#panel-search-clear { position: absolute; right: 0; top: 0 }
+.settings-panel #panel-search-clear .bi { font-size: 12px }
+.settings-panel .panel-pin .bi { font-size: 17px }
+.panel-pin:hover { background: var(--fill-strong) }
+.panel-pin[aria-pressed="true"], .row-save.is-saved { color: var(--accent) }
+
+/* ---------- Lists ---------- */
+.panel-tabs { display: flex; flex: none; gap: 22px; padding: 4px 20px 0 }
+.panel-tabs button { position: relative; min-height: 44px; padding: 0; color: var(--muted); font-size: 15px }
+.panel-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600 }
+.panel-tabs button[aria-selected="true"]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 5px; height: 2px; border-radius: 1px; background: currentColor;
+}
+/* Lists stay in layout while hidden, so each keeps its scroll position. */
+.panel-lists { display: grid; flex: 1; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr) }
+.panel-list {
+  grid-area: 1 / 1; min-height: 0; padding: 0 12px 10px; overflow: hidden auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 22%) transparent;
+}
+.panel-list[inert], .is-searching .panel-list:not(#search-results) { visibility: hidden }
+.is-searching .panel-tabs { display: none }
+.is-searching #search-results { padding-top: 6px }
+.list-heading { margin: 0; padding: 10px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 400 }
+.source-row { display: flex; align-items: center; border-radius: 10px }
+.source-row.is-current { background: var(--fill-strong) }
+@media (hover: hover) { .source-row:not(.is-current):hover { background: var(--fill) } }
+.row-play {
+  display: flex; flex: 1; min-width: 0; min-height: 56px; padding: 6px 0 6px 8px; align-items: center; gap: 11px;
+  border-radius: 10px; text-align: left;
+}
+.row-face {
+  position: relative; display: grid; flex: none; width: 38px; height: 38px; place-items: center;
+  border-radius: 50%; background: var(--fill-strong); font-size: 15px;
+}
+.row-face b { font-weight: 600 }
+.row-face img { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; object-fit: cover }
+.is-tv .row-face { border-radius: 9px }
+.is-tv .row-face img { padding: 3px; object-fit: contain }
+.is-live .row-face::after {
+  content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px;
+  border: 2px solid var(--panel); border-radius: 50%; background: var(--live);
+}
+.is-offline .row-face { filter: grayscale(1); opacity: .55 }
+.is-offline .row-name { color: var(--muted) }
+.row-copy { flex: 1; min-width: 0 }
+.row-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.4 }
+.row-detail { display: flex; align-items: baseline; gap: 8px; overflow: hidden; color: var(--muted); font-size: 12px }
+.row-detail > span { flex: none; white-space: nowrap }
+.row-detail > span:first-child { color: var(--quiet) }
+.row-detail > span:last-child:not(:first-child) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
+.row-status { flex: none; color: var(--accent); font-size: 12px }
+.row-save:hover { color: var(--ink) }
+.row-save.is-saved:hover { color: var(--accent) }
+.list-empty { padding: 26px 8px; color: var(--muted); font-size: 15px; line-height: 1.65 }
+.list-empty .panel-button { display: flex; margin-top: 14px; color: var(--ink) }
+.list-message { margin: 0; padding: 14px 8px; color: var(--muted); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere }
+.link-card {
+  display: grid; grid-template-columns: 1fr auto; gap: 12px 8px; margin: 10px 8px; padding: 14px; border-radius: 12px; background: var(--fill);
+}
+.link-card b { grid-column: 1 / -1; font-size: 15px; font-weight: 600; overflow-wrap: anywhere }
+.panel-button {
+  display: inline-flex; flex: none; min-height: 40px; padding: 0 14px; align-items: center; justify-content: center;
+  border-radius: 9px; font-size: 13px; white-space: nowrap;
+}
+.settings-panel .panel-button { background: var(--fill-strong) }
+.settings-panel .panel-button:hover:not(:disabled) { background: rgb(255 255 255 / 20%) }
+.settings-panel .panel-button:disabled { opacity: .5; cursor: default }
+.settings-panel .panel-button.is-primary { background: var(--accent); color: var(--on-accent); font-weight: 600 }
+.settings-panel .panel-button.is-primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.07) }
+.link-card .panel-button { min-height: 44px }
+.panel-notice {
+  position: absolute; left: 20px; right: 20px; bottom: calc(16px + env(safe-area-inset-bottom));
+  display: flex; min-height: 44px; padding: 0 4px 0 14px; align-items: center; justify-content: space-between; gap: 12px;
+  border-radius: 10px; background: #f4f2ef; color: #17181a; opacity: 0; transform: translateY(10px); visibility: hidden;
+  transition: opacity 180ms ease, transform 260ms var(--ease-out), visibility 0s 260ms;
+}
+.panel-notice.is-visible { opacity: 1; transform: none; visibility: visible; transition-delay: 0s }
+.panel-notice span { padding: 6px 0; overflow-wrap: anywhere }
+.panel-notice button { flex: none; min-height: 44px; padding: 0 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
+.settings-panel .panel-notice button:focus-visible { outline-color: #17181a }
+
+/* ---------- Preferences Modal ---------- */
+.settings-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 56%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 220ms ease, visibility 0s 220ms;
+  -webkit-app-region: no-drag;
+}
+.preferences-open .settings-modal-backdrop {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+.settings-modal {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  width: min(740px, 100%);
+  height: min(500px, calc(100dvh - 48px));
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 18px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 60%);
+  transform: translateY(10px) scale(0.98);
+  transition: transform 260ms var(--ease-out);
+}
+@supports ((backdrop-filter: blur(20px)) or (-webkit-backdrop-filter: blur(20px))) {
+  .settings-modal {
+    background: rgb(var(--glass-rgb) / 90%);
+    -webkit-backdrop-filter: blur(20px);
+    backdrop-filter: blur(20px);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .settings-modal { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none }
+}
+.preferences-open .settings-modal { transform: none }
+.settings-modal [hidden] { display: none !important }
+.settings-modal .bi { font: normal 15px/1 "Bootstrap Icons"; -webkit-font-smoothing: antialiased }
+.settings-modal button { border: 0; background: none; color: inherit; cursor: pointer }
+.settings-modal :is(button, input, summary, select):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+.settings-modal .panel-button { background: var(--fill-strong) }
+.settings-modal .panel-button:hover:not(:disabled) { background: rgb(255 255 255 / 20%) }
+.settings-modal .panel-button:disabled { opacity: .5; cursor: default }
+.settings-modal .panel-button.is-primary { background: var(--accent); color: var(--on-accent); font-weight: 600 }
+.settings-modal .panel-button.is-primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.07) }
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 16px 10px;
+  border-right: 1px solid var(--line);
+  background: rgb(255 255 255 / 2.5%);
+}
+.settings-nav-title {
+  margin: 0 0 12px;
+  padding: 0 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.settings-nav-list {
+  display: grid;
+  gap: 3px;
+}
+.settings-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 140ms ease, color 140ms ease;
+}
+.settings-nav-item svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.settings-nav-item:hover {
+  background: var(--fill);
+  color: var(--ink);
+}
+.settings-nav-item[aria-selected="true"] {
+  background: var(--fill-strong);
+  color: var(--ink);
+  font-weight: 600;
+}
+.settings-nav-item[aria-selected="true"] svg {
+  color: var(--accent);
+}
+
+.settings-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.modal-head {
+  display: flex;
+  flex: none;
+  min-height: 52px;
+  padding: 6px 12px 6px 20px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.modal-head h3 { margin: 0; font-size: 15px; font-weight: 600 }
+.modal-close { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 9px; color: var(--muted) }
+.modal-close:hover { background: var(--fill-strong); color: var(--ink) }
+.modal-close .bi { font-size: 13px }
+.settings-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 16px 20px max(20px, env(safe-area-inset-bottom));
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 22%) transparent;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.settings-pane {
+  display: grid;
+  gap: 12px;
+}
+.setting-card {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid rgb(255 255 255 / 7%);
+  border-radius: 12px;
+  background: rgb(255 255 255 / 3.5%);
+}
+.setting-row { display: flex; min-height: 40px; align-items: center; gap: 12px }
+.setting-copy { flex: 1; min-width: 0 }
+.setting-copy h4 { margin: 0; font-size: 14.5px; font-weight: 600; line-height: 1.35 }
+.setting-copy p { overflow: hidden; margin: 2px 0 0; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap }
+.setting-note { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6 }
+.setting-note:empty { display: none }
+.meta-line, .about-meta { display: flex; flex-wrap: wrap; gap: 4px 12px }
+.setting-actions, .update-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px }
+.update-actions:not(:has(button:not([hidden]))) { display: none }
+.app-update .patch-auto-toggle {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.palette-options { display: flex; gap: 6px; flex: none }
+.palette-options label { position: relative; display: grid; min-height: 36px; padding: 0 14px; place-items: center; border-radius: 8px; background: var(--fill); cursor: pointer }
+.palette-options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer }
+.palette-options label:has(:checked) { background: var(--ink); color: #17181a; font-weight: 600 }
+.palette-options label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px }
+
+.control-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.slider-head + input {
+  width: 100%;
+  height: 36px;
+  margin: 2px 0 6px;
+  accent-color: var(--accent);
+}
+.slider-head output {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.shortcut-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid rgb(255 255 255 / 7%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 3.5%);
+  font-size: 13px;
+}
+.shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.shortcut-keys kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 6px;
+  background: rgb(255 255 255 / 8%);
+  color: var(--ink);
+  font: 500 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.shortcut-footnote {
+  margin-top: 2px;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.about-card h4 {
+  margin: 0 0 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.about-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.about-card-wide {
+  grid-column: 1 / -1;
+}
+.settings-modal .about-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.settings-modal .about-links > div {
+  padding: 10px 12px;
+  border: 1px solid rgb(255 255 255 / 7%);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 3.5%);
+}
+.settings-modal .about-links > output {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .settings-modal {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: auto;
+    max-height: 82dvh;
+  }
+  .settings-nav {
+    padding: 12px 14px 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .settings-nav-title {
+    margin: 0 0 8px;
+    padding: 0 2px;
+  }
+  .settings-nav-list {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .settings-nav-item {
+    flex: none;
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  .control-grid,
+  .shortcut-grid,
+  .about-grid,
+  .settings-modal .about-links {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Placement ---------- */
+/* Pinning is the only state in which the picture gives up width. */
+.live-video { transition: width 420ms var(--ease-toggle) }
+.panel-pin { display: none }
+@media (min-width: 960px) and (min-height: 541px) {
+  .panel-pin { display: grid }
+  .settings-open.panel-pinned :is(#live-video, .live-video) { width: calc(100% - var(--panel-width)) }
+  .panel-pinned .settings-panel { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none }
+  .settings-open .sound-unlock { left: calc((100% - var(--panel-width)) / 2) }
+}
+@media (min-width: 761px) {
+  html[data-platform="windows"] .settings-panel { --panel-inset-top: 52px }
+}
+/* Portrait: a sheet below the picture, which moves up out of its way. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .settings-panel {
+    inset: auto 0 0; width: 100%; height: min(740px, 70dvh); --panel-inset-top: 16px;
+    border-radius: 20px 20px 0 0; transform: translate3d(0, calc(100% + 2px), 0);
+  }
+  .panel-top { padding-right: 16px }
+  .live-video { transition: object-position 420ms var(--ease-toggle) }
+  .settings-open .live-video { object-position: center 3% }
+  .settings-modal-backdrop { align-items: end; padding: 0 }
+  .settings-modal { width: 100%; max-height: 82dvh; border-bottom: 0; border-radius: 20px 20px 0 0; transform: translateY(100%) }
+  .preferences-open .settings-modal { transform: none }
+}
+/* Short windows */
+@media (max-height: 540px), (max-width: 760px) and (orientation: landscape) {
+  .settings-panel { width: min(360px, 56vw); --panel-inset-top: max(12px, env(safe-area-inset-top)); padding-right: env(safe-area-inset-right); box-sizing: content-box }
+  .panel-list { padding-bottom: max(10px, env(safe-area-inset-bottom)) }
+  .panel-notice { bottom: max(12px, env(safe-area-inset-bottom)) }
+  html[data-platform="windows"] .settings-panel { --panel-inset-top: 52px }
+  /* Below the window buttons, open or closed. */
+  html[data-platform="windows"] :is(.app-shell, .settings-open) :is(.settings-trigger, .list-trigger) { top: 52px; bottom: auto }
+}
+@media (pointer: coarse) {
+  .panel-button, .palette-options label { min-height: 44px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel, .panel-layer, .panel-notice, .settings-modal-backdrop, .settings-modal, .live-video, .setting > summary::after { transition: none }
+}

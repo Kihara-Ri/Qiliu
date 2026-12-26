@@ -15,6 +15,14 @@ export class FavoriteLiveStatus {
     return entry?.live === true && this.now() - entry.checkedAt < 60_000;
   }
 
+  /** Last answer, kept while the next check is due or running so list groups do not flicker. */
+  state(id: string): "live" | "offline" | "unknown" {
+    const entry = this.entries.get(id);
+    if (!entry || entry.live === null) return "unknown";
+    if (this.now() - entry.checkedAt >= 120_000 && !this.pending.has(id)) return "unknown";
+    return entry.live ? "live" : "offline";
+  }
+
   async refresh(favorites: readonly { id: string; source: string }[]): Promise<void> {
     const ids = new Set(favorites.map(item => item.id));
     for (const id of this.entries.keys()) if (!ids.has(id)) this.entries.delete(id);

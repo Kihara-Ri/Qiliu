@@ -1,0 +1,54 @@
+START www.huya.com/660000
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 1280x720
+WAIT clock=2e-06 state=0 samples=1 status=1 http=0
+WAIT clock=2e-06 state=0 samples=1 status=1 http=0
+WAIT clock=2e-06 state=0 samples=1 status=1 http=-12888
+WAIT clock=2e-06 state=0 samples=1 status=1 http=1
+WAIT clock=2e-06 state=0 samples=1 status=1 http=1
+WAIT clock=2e-06 state=0 samples=1 status=1 http=1
+RECONNECT samples=1 dt=0.0
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 1280x720
+WAIT clock=5.624611449 state=2 samples=23 status=1 http=-12660
+RECONNECT samples=49 dt=12.355866378
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 1280x720
+WAIT clock=4.807365937 state=2 samples=21 status=1 http=-12660
+WAIT clock=12.971087941 state=2 samples=53 status=1 http=-12660
+RESULT 0 samples=54 dt=13.322489939 1280 × 720
+视频平均码率 591 kb/s
+缓冲 0.1 秒
+丢帧 0 · 卡顿 0
+线路 1/5 · hs.hls.huya.com
+LINE qiliu-hls 1/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 800x450
+RECONNECT samples=2 dt=1e-06
+LINE qiliu-hls 1/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 800x450
+RESULT 1 samples=19 dt=4.240742325 800 × 450
+视频平均码率 333 kb/s
+缓冲 1.1 秒
+丢帧 0 · 卡顿 0
+线路 1/5 · hs.hls.huya.com
+LINE qiliu-hls 2/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 2/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 800x450
+RECONNECT samples=1 dt=0.0
+LINE qiliu-hls 2/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 800x450
+RESULT 2 samples=17 dt=4.015427229 800 × 450
+视频平均码率 331 kb/s
+缓冲 4.3 秒
+丢帧 0 · 卡顿 0
+线路 2/5 · hs.hls.huya.com
+DONE

@@ -13,19 +13,15 @@ mod iptv;
 mod iptv_transport;
 mod huya_wup;
 mod patch_hub;
+mod providers;
+mod search;
 mod stream;
 mod twitch;
 
-use bilibili::BilibiliClient;
 use bilibili_auth::{BilibiliAuthStatus, BilibiliQrLogin, BilibiliQrPoll};
-use cctv::CctvClient;
-use huya::HuyaClient;
-use douyu::DouyuClient;
-use douyin::DouyinClient;
+use providers::{source_platform, LiveClients, ResolveRequest, SourcePlatform};
 use stream::LiveStream;
-use twitch::TwitchClient;
 use tauri::{Manager, State};
-use url::Url;
 
 fn initialize_secure_store() -> Result<(), String> {
     #[cfg(any(target_os = "macos", target_os = "ios"))]
@@ -54,82 +50,6 @@ fn initialize_secure_store() -> Result<(), String> {
     Ok(())
 }
 
-struct LiveClients {
-    huya: HuyaClient,
-    bilibili: BilibiliClient,
-    douyu: DouyuClient,
-    douyin: DouyinClient,
-    cctv: CctvClient,
-    twitch: TwitchClient,
-}
-
-impl LiveClients {
-    fn new() -> Result<Self, String> {
-        Ok(Self {
-            huya: HuyaClient::new()?,
-            bilibili: BilibiliClient::new()?,
-            douyu: DouyuClient::new()?,
-            douyin: DouyinClient::new()?,
-            cctv: CctvClient::new()?,
-            twitch: TwitchClient::new()?,
-        })
-    }
-
-    async fn resolve(
-        &self,
-        source: &str,
-        line_index: usize,
-        bitrate: u32,
-    ) -> Result<LiveStream, String> {
-        match source_platform(source)? {
-            SourcePlatform::Huya => self.huya.resolve(source, line_index, bitrate).await,
-            SourcePlatform::Bilibili => self.bilibili.resolve(source, line_index, bitrate).await,
-            SourcePlatform::Douyu => self.douyu.resolve(source, line_index, bitrate).await,
-            SourcePlatform::Douyin => self.douyin.resolve(source, line_index, bitrate).await,
-            SourcePlatform::Cctv => self.cctv.resolve(source, line_index, bitrate).await,
-            SourcePlatform::Twitch => self.twitch.resolve(source, line_index, bitrate).await,
-            SourcePlatform::Iptv => Err("IPTV 需要使用频道解析入口".into()),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SourcePlatform {
-    Huya,
-    Bilibili,
-    Douyu,
-    Douyin,
-    Cctv,
-    Twitch,
-    Iptv,
-}
-
-fn source_platform(source: &str) -> Result<SourcePlatform, String> {
-    let source = source.trim();
-    if source.starts_with("iptv:") {
-        iptv::channel_id(source)?;
-        return Ok(SourcePlatform::Iptv);
-    }
-    let normalized = if source.contains("://") {
-        source.to_string()
-    } else {
-        format!("https://{source}")
-    };
-    let url = Url::parse(&normalized).map_err(|_| "直播间链接格式不正确".to_string())?;
-    let host = url.host_str().unwrap_or_default().to_ascii_lowercase();
-    if host == "huya.com" || host.ends_with(".huya.com") {
-        return Ok(SourcePlatform::Huya);
-    }
-    if host == "bilibili.com" || host.ends_with(".bilibili.com") {
-        return Ok(SourcePlatform::Bilibili);
-    }
-    if ["douyu.com", "www.douyu.com", "m.douyu.com"].contains(&host.as_str()) { return Ok(SourcePlatform::Douyu); }
-    if ["live.douyin.com", "v.douyin.com"].contains(&host.as_str()) { return Ok(SourcePlatform::Douyin); }
-    if ["tv.cctv.com", "www.cctv.com", "live.cctv.com", "cctv.com"].contains(&host.as_str()) { return Ok(SourcePlatform::Cctv); }
-    if ["twitch.tv", "www.twitch.tv", "m.twitch.tv"].contains(&host.as_str()) { return Ok(SourcePlatform::Twitch); }
-    Err("目前支持虎牙、Bilibili、斗鱼、抖音、央视和 Twitch 直播间链接".to_string())
-}
-
 /// Appends one playback diagnostic line to `playback.log` (trimmed at 512 KiB).
 #[tauri::command]
 fn playback_log(app: tauri::AppHandle, line: String) -> Result<(), String> {
@@ -156,44 +76,38 @@ async fn fetch_twitch_playlist(url: String) -> Result<String, String> {
 
 #[tauri::command]
 async fn get_live_status(clients: State<'_, LiveClients>, source: String) -> Result<bool, String> {
-    match source_platform(&source)? {
-        SourcePlatform::Huya => clients.huya.is_live(&source).await,
-        SourcePlatform::Bilibili => clients.bilibili.is_live(&source).await,
-        SourcePlatform::Douyu => clients.douyu.is_live(&source).await,
-        SourcePlatform::Douyin => clients.douyin.is_live(&source).await,
-        SourcePlatform::Cctv => clients.cctv.is_live(&source).await,
-        SourcePlatform::Twitch => clients.twitch.is_live(&source).await,
-        SourcePlatform::Iptv => Err("IPTV 频道的直播状态以实际播放为准".into()),
-    }
+    clients.is_live(&source).await
+}
+
+#[tauri::command]
+async fn search_anchors(query: String) -> Result<Vec<search::AnchorSearchHit>, String> {
+    search::search_anchors(&query).await
 }
 
 #[tauri::command]
 async fn resolve_live_stream(
-    app: tauri::AppHandle,
-    iptv: State<'_, iptv::IptvClient>,
     clients: State<'_, LiveClients>,
     source: String,
     line_index: usize,
     bitrate: u32,
 ) -> Result<LiveStream, String> {
-    if source_platform(&source)? == SourcePlatform::Iptv {
-        let cache = app.path().app_cache_dir().map_err(|_| "无法取得应用缓存目录")?;
-        return iptv.resolve(&cache, &source, line_index).await;
-    }
-    clients.resolve(&source, line_index, bitrate).await
+    clients.resolve(ResolveRequest {
+        source: &source,
+        line_index,
+        quality: bitrate,
+    }).await
 }
 
 #[tauri::command]
-async fn get_iptv_catalog(app: tauri::AppHandle, iptv: State<'_, iptv::IptvClient>, refresh: bool) -> Result<iptv::CatalogView, String> {
-    let cache = app.path().app_cache_dir().map_err(|_| "无法取得应用缓存目录")?;
-    iptv.catalog(&cache, refresh).await
+async fn get_iptv_catalog(clients: State<'_, LiveClients>, refresh: bool) -> Result<iptv::CatalogView, String> {
+    clients.iptv.client.catalog(clients.iptv.cache_dir()?, refresh).await
 }
 
 #[tauri::command]
-async fn read_iptv_resource(iptv: State<'_, iptv::IptvClient>, session_id: u64, url: String,
+async fn read_iptv_resource(clients: State<'_, LiveClients>, session_id: u64, url: String,
     range_start: Option<u64>, range_end: Option<u64>, playlist: bool,
     on_chunk: tauri::ipc::Channel<iptv::MediaChunk>, streaming: bool) -> Result<iptv::MediaResponse, String> {
-    iptv.read_progress(session_id, &url, range_start, range_end, playlist,
+    clients.iptv.client.read_progress(session_id, &url, range_start, range_end, playlist,
         if streaming && !playlist { Some(on_chunk) } else { None }).await
 }
 
@@ -249,7 +163,6 @@ async fn logout_bilibili(clients: State<'_, LiveClients>) -> Result<BilibiliAuth
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let live_clients = LiveClients::new().expect("failed to initialize live-source HTTP clients");
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init());
@@ -269,14 +182,14 @@ pub fn run() {
             if let Err(error) = initialize_secure_store() {
                 eprintln!("Qiliu secure store unavailable: {error}");
             }
+            let cache = app.path().app_cache_dir().map_err(|_| "无法取得应用缓存目录".to_string());
+            app.manage(LiveClients::new(cache).map_err(std::io::Error::other)?);
             app.manage(patch_hub::PatchHub::initialize(
                 app.handle(),
                 app.package_info().version.to_string(),
             ));
             Ok(())
         })
-        .manage(live_clients)
-        .manage(iptv::IptvClient::new())
         .invoke_handler(tauri::generate_handler![
             resolve_live_stream,
             get_iptv_catalog,
@@ -284,6 +197,7 @@ pub fn run() {
             resolve_huya_hls_stream,
             renew_huya_hls_lease,
             get_live_status,
+            search_anchors,
             playback_log,
             fetch_twitch_playlist,
             get_bilibili_auth_status,
@@ -314,7 +228,8 @@ mod tests {
         tauri::async_runtime::block_on(async {
             let line = std::env::var("QILIU_PROBE_LINE").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
             let quality = std::env::var("QILIU_PROBE_QUALITY").ok().and_then(|s| s.parse().ok()).unwrap_or(0);
-            let stream = LiveClients::new().unwrap().resolve(&source, line, quality).await.unwrap();
+            let stream = LiveClients::new(Err("probe requires a room URL".into())).unwrap()
+                .resolve(ResolveRequest { source: &source, line_index: line, quality }).await.unwrap();
             println!("platform={} room={} live={} quality={} lines={}", stream.platform, stream.room_id, stream.is_live, stream.quality_label, stream.line_count);
             if let Some(url) = stream.url {
                 let http = live_source::client(&stream.source_url).unwrap();
@@ -328,25 +243,5 @@ mod tests {
                 println!("received {} initial bytes", first.len());
             }
         });
-    }
-
-    #[test]
-    fn routes_supported_live_sources() {
-        assert_eq!(
-            source_platform("https://www.huya.com/196645").unwrap(),
-            SourcePlatform::Huya
-        );
-        assert_eq!(
-            source_platform("https://live.bilibili.com/5050").unwrap(),
-            SourcePlatform::Bilibili
-        );
-        assert_eq!(source_platform("https://www.douyu.com/9999").unwrap(), SourcePlatform::Douyu);
-        assert_eq!(source_platform("https://live.douyin.com/123456").unwrap(), SourcePlatform::Douyin);
-        assert_eq!(source_platform("https://v.douyin.com/AbCd/").unwrap(), SourcePlatform::Douyin);
-        assert_eq!(
-            source_platform("https://tv.cctv.com/live/cctv1/").unwrap(),
-            SourcePlatform::Cctv
-        );
-        assert!(source_platform("https://example.com/5050").is_err());
     }
 }

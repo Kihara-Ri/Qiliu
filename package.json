@@ -1,7 +1,7 @@
 {
   "name": "qiliu",
   "private": true,
-  "version": "1.5.2",
+  "version": "1.5.5",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -15,7 +15,7 @@
     "package:windows": "tauri build --bundles nsis",
     "package:android": "bash scripts/package-android.sh",
     "package:android:release": "bash scripts/package-android.sh --release",
-    "android:init": "tauri android init --ci",
+    "android:init": "tauri android init --ci && node scripts/sync-android-activity.mjs",
     "android:icons": "node scripts/sync-android-icons.mjs",
     "preview": "vite preview",
     "test": "vitest run",

@@ -3,7 +3,7 @@ export const LEGACY_HUYA_SOURCE_STORAGE_KEY = "simple-live.huya-source.v1";
 export const LAST_PLAYED_SOURCE_STORAGE_KEY = "simple-live.last-source.v1";
 
 const SOURCE_LIBRARY_VERSION = 1;
-const MAX_FAVORITES = 50;
+export const MAX_FAVORITES = 50;
 
 export type LivePlatform = "huya" | "bilibili" | "douyu" | "douyin" | "cctv" | "twitch" | "iptv";
 
@@ -36,6 +36,8 @@ export type NormalizeSourceResult =
       platformLabel: string;
     }
   | { ok: false; message: string };
+
+export type NormalizedSource = Extract<NormalizeSourceResult, { ok: true }>;
 
 export interface FavoriteMetadata {
   platform?: string;
@@ -233,10 +235,9 @@ export function addOrActivateSource(
         addedAt: now,
         lastPlayedAt: now,
       };
-  const favorites = [
-    favorite,
-    ...library.favorites.filter((item) => item.id !== favorite.id),
-  ].slice(0, MAX_FAVORITES);
+  const favorites = existing
+    ? library.favorites.map((item) => item.id === favorite.id ? favorite : item)
+    : [favorite, ...library.favorites].slice(0, MAX_FAVORITES);
   return { version: SOURCE_LIBRARY_VERSION, activeId: favorite.id, favorites };
 }
 
@@ -253,6 +254,8 @@ export function addFavoriteSource(
     );
     return { ...library, favorites };
   }
+  // A full library stays as it is: silently dropping someone's room is worse than refusing.
+  if (library.favorites.length >= MAX_FAVORITES) return library;
   const favorite: FavoriteSource = {
     id: normalized.id,
     source: normalized.source,
@@ -268,7 +271,7 @@ export function addFavoriteSource(
   return {
     version: SOURCE_LIBRARY_VERSION,
     activeId: library.activeId,
-    favorites: [favorite, ...library.favorites].slice(0, MAX_FAVORITES),
+    favorites: [favorite, ...library.favorites],
   };
 }
 
@@ -283,12 +286,24 @@ export function activateFavorite(
 ): SourceLibraryState {
   const favorite = library.favorites.find((item) => item.id === id);
   if (!favorite) return library;
-  const activated = { ...favorite, lastPlayedAt: now };
+  // Playing a room never moves it, so its row stays where the viewer expects it.
   return {
     version: SOURCE_LIBRARY_VERSION,
     activeId: id,
-    favorites: [activated, ...library.favorites.filter((item) => item.id !== id)],
+    favorites: library.favorites.map((item) => item.id === id ? { ...item, lastPlayedAt: now } : item),
   };
+}
+
+/** Undo of removeFavorite: puts the same entry back at its previous position. */
+export function restoreFavorite(
+  library: SourceLibraryState,
+  favorite: FavoriteSource,
+  index: number,
+): SourceLibraryState {
+  if (library.favorites.some((item) => item.id === favorite.id)) return library;
+  const favorites = [...library.favorites];
+  favorites.splice(index, 0, favorite);
+  return { ...library, favorites: favorites.slice(0, MAX_FAVORITES) };
 }
 
 export function removeFavorite(library: SourceLibraryState, id: string): SourceLibraryState {

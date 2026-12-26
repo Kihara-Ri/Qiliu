@@ -1,0 +1,26 @@
+START www.huya.com/691406
+LINE qiliu-hls 1/2 quality 2000 options ["原画", "蓝光8M", "蓝光4M", "超清", "流畅"]
+WAIT clock=3.805214598 state=2 samples=0 status=1 http=0
+WAIT clock=11.962411096 state=2 samples=0 status=1 http=0
+WAIT clock=20.126005885 state=2 samples=0 status=1 http=-12888
+WAIT clock=23.776584695 state=1 samples=0 status=1 http=1
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 1/2 quality 2000 options ["原画", "蓝光8M", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/2 quality 2000 options ["原画", "蓝光8M", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 1/2 quality 2000 options ["原画", "蓝光8M", "蓝光4M", "超清", "流畅"]
+WAIT clock=4.000152892 state=2 samples=0 status=1 http=0
+WAIT clock=12.159736505 state=2 samples=0 status=1 http=0
+WAIT clock=17.272616587 state=2 samples=0 status=1 http=-12888
+WAIT clock=23.771624275 state=1 samples=0 status=1 http=1
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 1/2 quality 2000 options ["原画", "蓝光8M", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/2 quality 2000 options ["原画", "蓝光8M", "蓝光4M", "超清", "流畅"]
+RESULT 0 samples=0 dt=0.0 1280 × 720
+视频平均码率 1274 kb/s
+缓冲 0.1 秒
+丢帧 0 · 卡顿 0
+线路 1/2 · hs.hls.huya.com
+DONE

@@ -21,7 +21,8 @@ if [[ ! -d "$app_path" ]]; then
   exit 1
 fi
 
-codesign --force --deep --sign - "$app_path"
+sign_identity="${APPLE_SIGNING_IDENTITY:--}"
+codesign --force --deep --sign "$sign_identity" "$app_path"
 codesign --verify --deep --strict --verbose=2 "$app_path"
 
 mkdir -p "$output_dir"

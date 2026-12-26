@@ -1,0 +1,1795 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="neutral" data-device="mac" data-variant="a">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>栖流 Qiliu · UI 重构交互原型对比（A / B / C）</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  :root {
+    --studio-bg: #0c0d10;
+    --studio-bar: rgba(20, 21, 25, 0.92);
+    --studio-border: rgba(255, 255, 255, 0.09);
+    --studio-ink: #f4f4f6;
+    --studio-muted: #9899a4;
+
+    /* App theme tokens (default: neutral dark macOS vibrancy) */
+    --bg: #08090b;
+    --surface: rgba(24, 25, 29, 0.80);
+    --surface-solid: #17181c;
+    --surface-raised: rgba(38, 40, 46, 0.86);
+    --surface-hover: rgba(255, 255, 255, 0.08);
+    --border: rgba(255, 255, 255, 0.10);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --ink: #f5f5f7;
+    --muted: #a1a1aa;
+    --quiet: #71717a;
+    --accent: #ff9f68;
+    --accent-ink: #18100c;
+    --accent-soft: rgba(255, 159, 104, 0.16);
+    --live: #34d399;
+    --danger: #f87171;
+    --scrim-top: linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.22) 60%, transparent 100%);
+    --scrim-bottom: linear-gradient(0deg, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.26) 65%, transparent 100%);
+    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.58);
+    --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html[data-theme="warm"] {
+    --bg: #0c0908;
+    --surface: rgba(34, 24, 20, 0.82);
+    --surface-solid: #211713;
+    --surface-raised: rgba(54, 38, 32, 0.88);
+    --border: rgba(255, 212, 186, 0.13);
+    --border-strong: rgba(255, 212, 186, 0.24);
+    --ink: #fff6ee;
+    --muted: #d6beb0;
+    --quiet: #9c8274;
+    --accent: #ffb58a;
+    --accent-ink: #24150e;
+    --accent-soft: rgba(255, 181, 138, 0.18);
+  }
+
+  html[data-theme="ice"] {
+    --bg: #070b12;
+    --surface: rgba(16, 28, 46, 0.82);
+    --surface-solid: #101d31;
+    --surface-raised: rgba(28, 46, 72, 0.88);
+    --border: rgba(176, 212, 255, 0.14);
+    --border-strong: rgba(176, 212, 255, 0.25);
+    --ink: #eff7ff;
+    --muted: #b5cbe2;
+    --quiet: #7d96b3;
+    --accent: #8ad2ff;
+    --accent-ink: #0a1829;
+    --accent-soft: rgba(138, 210, 255, 0.18);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: radial-gradient(circle at 50% 0%, #191c24 0%, var(--studio-bg) 62%);
+    color: var(--studio-ink);
+    display: flex;
+    flex-direction: column;
+  }
+
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: transparent; }
+
+  /* ---------- Studio Top Bar ---------- */
+  .studio-bar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 10px 18px;
+    background: var(--studio-bar);
+    border-bottom: 1px solid var(--studio-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .studio-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .studio-badge {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(255, 159, 104, 0.16);
+    color: #ffb080;
+    border: 1px solid rgba(255, 159, 104, 0.28);
+  }
+  .studio-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .seg {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    gap: 2px;
+  }
+  .seg button {
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--studio-muted);
+    transition: background 140ms ease, color 140ms ease;
+    white-space: nowrap;
+  }
+  .seg button:hover { color: var(--studio-ink); }
+  .seg button.active {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    font-weight: 600;
+  }
+
+  /* ---------- Stage & Device Shell ---------- */
+  .studio-stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 20px 28px;
+    gap: 14px;
+  }
+
+  .device-frame {
+    position: relative;
+    width: min(1200px, calc(100vw - 40px));
+    height: min(675px, calc(100vh - 180px));
+    min-height: 500px;
+    border-radius: 14px;
+    overflow: hidden;
+    background: var(--bg);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 32px 80px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(0, 0, 0, 0.7);
+    transition: width 320ms var(--ease), height 320ms var(--ease), border-radius 320ms var(--ease);
+    color: var(--ink);
+  }
+  html[data-device="ipad"] .device-frame {
+    width: min(1024px, calc(100vw - 40px));
+    height: min(690px, calc(100vh - 180px));
+    border-radius: 22px;
+    border: 6px solid #22242a;
+  }
+  html[data-device="iphone"] .device-frame {
+    width: 390px;
+    height: min(760px, calc(100vh - 160px));
+    min-height: 600px;
+    border-radius: 42px;
+    border: 7px solid #23252c;
+  }
+
+  /* macOS Traffic Lights */
+  .traffic-lights {
+    position: absolute;
+    top: 14px;
+    left: 16px;
+    z-index: 60;
+    display: flex;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .traffic-lights i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    display: block;
+    box-shadow: inset 0 0 0 0.5px rgba(0,0,0,0.25);
+  }
+  .traffic-lights i:nth-child(1) { background: #ff5f57; }
+  .traffic-lights i:nth-child(2) { background: #febc2e; }
+  .traffic-lights i:nth-child(3) { background: #28c840; }
+  html:not([data-device="mac"]) .traffic-lights { display: none; }
+
+  /* iPhone Dynamic Island */
+  .dynamic-island {
+    display: none;
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 106px;
+    height: 26px;
+    border-radius: 999px;
+    background: #000;
+    z-index: 70;
+    pointer-events: none;
+  }
+  html[data-device="iphone"] .dynamic-island { display: block; }
+
+  /* Variant Note Footer */
+  .variant-notes {
+    width: min(1200px, calc(100vw - 40px));
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: var(--studio-muted);
+  }
+  .variant-notes strong { color: var(--studio-ink); }
+  .variant-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .variant-tags span {
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #d4d5dd;
+    font-size: 11px;
+  }
+
+  /* ---------- Simulated Live Video Layer ---------- */
+  .app-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .video-stage {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    background: #060709;
+    display: flex;
+    flex-direction: column;
+  }
+  .video-canvas {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    transition: opacity 420ms var(--ease);
+  }
+  .video-canvas.is-idle { opacity: 0.18; filter: blur(18px) saturate(0.7); }
+  .video-canvas.is-paused { filter: brightness(0.65) saturate(0.7); }
+  .video-bg {
+    position: absolute;
+    inset: -15%;
+    background:
+      radial-gradient(ellipse at 25% 30%, var(--stream-c1, #2b4c7e) 0%, transparent 55%),
+      radial-gradient(ellipse at 78% 65%, var(--stream-c2, #7c3aed) 0%, transparent 52%),
+      radial-gradient(ellipse at 52% 85%, var(--stream-c3, #0f766e) 0%, transparent 50%),
+      #090b10;
+    animation: drift 16s ease-in-out infinite alternate;
+  }
+  .video-canvas.is-paused .video-bg { animation-play-state: paused; }
+  @keyframes drift {
+    0% { transform: scale(1) translate(0, 0); }
+    100% { transform: scale(1.08) translate(-2%, 2%); }
+  }
+  .video-watermark {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    pointer-events: none;
+    text-align: center;
+    padding: 24px;
+  }
+  .video-watermark-inner {
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    opacity: 0.72;
+  }
+  .video-watermark-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.42);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    backdrop-filter: blur(8px);
+  }
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--live);
+    box-shadow: 0 0 8px var(--live);
+  }
+  .live-dot.warn { background: #fbbf24; box-shadow: 0 0 8px #fbbf24; }
+  .live-dot.err { background: var(--danger); box-shadow: 0 0 8px var(--danger); }
+  .video-watermark h2 {
+    margin: 0;
+    font-size: clamp(18px, 2.4vw, 28px);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-shadow: 0 4px 20px rgba(0,0,0,0.6);
+  }
+  .video-watermark p {
+    margin: 0;
+    font-size: 13px;
+    color: rgba(255,255,255,0.75);
+    text-shadow: 0 2px 12px rgba(0,0,0,0.6);
+  }
+
+  /* ---------- Reusable UI Primitives ---------- */
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: inline-grid;
+    place-items: center;
+    color: var(--ink);
+    background: transparent;
+    transition: background 140ms ease, color 140ms ease, transform 120ms ease;
+    flex: none;
+  }
+  .icon-btn:hover { background: rgba(255, 255, 255, 0.12); }
+  .icon-btn:active { transform: scale(0.94); }
+  .icon-btn.active { background: var(--accent-soft); color: var(--accent); }
+  .icon-btn svg { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+  .pill-btn {
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    transition: background 140ms ease, border-color 140ms ease;
+    white-space: nowrap;
+  }
+  .pill-btn:hover { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.16); }
+  .pill-btn.accent {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: transparent;
+    font-weight: 600;
+  }
+  .pill-btn.accent:hover { filter: brightness(1.06); }
+  .pill-btn svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 2; }
+
+  .glass {
+    background: var(--surface);
+    backdrop-filter: blur(24px) saturate(1.2);
+    -webkit-backdrop-filter: blur(24px) saturate(1.2);
+    border: 1px solid var(--border);
+  }
+
+  /* ---------- HUD (Top & Bottom Overlays) ---------- */
+  .hud-top {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    z-index: 20;
+    padding: 12px 16px 28px;
+    background: var(--scrim-top);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    transition: opacity 260ms ease, transform 260ms var(--ease);
+  }
+  html[data-device="mac"] .hud-top.clear-traffic { padding-left: 86px; }
+  html[data-device="iphone"] .hud-top { padding-top: 44px; }
+
+  .room-meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    flex: none;
+    border: 1px solid rgba(255,255,255,0.2);
+  }
+  .room-text { min-width: 0; display: grid; gap: 1px; }
+  .room-title-row { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .room-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .room-sub {
+    font-size: 11.5px;
+    color: rgba(255,255,255,0.68);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hud-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+
+  .hud-bottom-wrap {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    z-index: 20;
+    padding: 28px 18px 16px;
+    background: var(--scrim-bottom);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    pointer-events: none;
+    transition: opacity 260ms ease, transform 260ms var(--ease);
+  }
+  .hud-capsule {
+    pointer-events: auto;
+    width: min(680px, 100%);
+    padding: 6px 10px;
+    border-radius: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    box-shadow: var(--shadow-md);
+  }
+  .hud-group { display: flex; align-items: center; gap: 4px; }
+  .vol-inline {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding-right: 6px;
+  }
+  .vol-slider {
+    width: 68px;
+    height: 4px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .divider-v {
+    width: 1px;
+    height: 16px;
+    background: var(--border);
+    margin: 0 4px;
+  }
+
+  /* Dropdown Popover inside HUD */
+  .popover-wrap { position: relative; }
+  .popover-menu {
+    position: absolute;
+    bottom: calc(100% + 10px);
+    right: 0;
+    min-width: 156px;
+    padding: 5px;
+    border-radius: 11px;
+    box-shadow: var(--shadow-lg);
+    display: none;
+    flex-direction: column;
+    gap: 2px;
+    z-index: 50;
+  }
+  .popover-menu.open { display: flex; }
+  .popover-menu button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    color: var(--ink);
+    text-align: left;
+  }
+  .popover-menu button:hover { background: var(--surface-hover); }
+  .popover-menu button.selected { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+
+  /* Floating Telemetry Card */
+  .stats-card {
+    position: absolute;
+    top: 62px;
+    left: 18px;
+    z-index: 25;
+    width: 248px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    box-shadow: var(--shadow-md);
+    display: none;
+    gap: 8px;
+  }
+  .stats-card.open { display: grid; }
+  .stats-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+  }
+  .stat-item span { display: block; font-size: 10.5px; color: var(--quiet); }
+  .stat-item strong { font-size: 12.5px; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  /* Status Banner Pill (Connecting / Error) */
+  .status-pill {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    box-shadow: var(--shadow-md);
+  }
+
+  /* ---------- Lobby (Variant A Empty State) ---------- */
+  .lobby {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 24px 28px;
+    background: radial-gradient(circle at 50% 22%, rgba(255,255,255,0.045), transparent 58%);
+  }
+  .lobby-inner {
+    width: min(560px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .lobby-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .lobby-brand-left { display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 34px; height: 34px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, var(--accent), #f97316);
+    display: grid; place-items: center;
+    color: #18100c;
+    font-weight: 800;
+    font-size: 15px;
+  }
+  .lobby-brand h1 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+  .lobby-brand span { font-size: 12px; color: var(--muted); }
+
+  .url-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 14px;
+    border-radius: 13px;
+    background: var(--surface-solid);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--shadow-md);
+  }
+  .url-bar:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .url-bar input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-size: 13.5px;
+    color: var(--ink);
+  }
+  .url-bar input::placeholder { color: var(--quiet); }
+
+  .section-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .link-btn {
+    font-size: 12px;
+    color: var(--accent);
+    padding: 2px 4px;
+    border-radius: 5px;
+  }
+  .link-btn:hover { background: var(--accent-soft); }
+
+  .fav-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .fav-card {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
+    text-align: left;
+    transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+  }
+  .fav-card:hover { background: rgba(255, 255, 255, 0.085); border-color: var(--border-strong); transform: translateY(-1px); }
+  .fav-card-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
+  .fav-card-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fav-card-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live-pill {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--live);
+    background: rgba(52, 211, 153, 0.14);
+    padding: 2px 7px;
+    border-radius: 999px;
+    flex: none;
+  }
+
+  /* ---------- Right Drawer (Variant A & C) ---------- */
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, 0.42);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 220ms ease;
+  }
+  .backdrop.open { opacity: 1; pointer-events: auto; }
+
+  .drawer {
+    position: absolute;
+    top: 0; right: 0; bottom: 0;
+    z-index: 40;
+    width: min(360px, 88%);
+    display: flex;
+    flex-direction: column;
+    border-left: 1px solid var(--border);
+    transform: translateX(102%);
+    transition: transform 280ms var(--ease);
+    box-shadow: -16px 0 48px rgba(0,0,0,0.5);
+  }
+  .drawer.open { transform: translateX(0); }
+
+  .drawer-head {
+    padding: 14px 16px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .drawer-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .drawer-url {
+    margin: 0 16px 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 4px 4px 10px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.32);
+    border: 1px solid var(--border);
+  }
+  .drawer-url input {
+    flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font-size: 12.5px; color: var(--ink);
+  }
+  .drawer-tabs {
+    margin: 0 16px 10px;
+    padding: 3px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.28);
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 3px;
+  }
+  .drawer-tabs button {
+    height: 30px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--muted);
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .drawer-tabs button.active {
+    background: var(--surface-raised);
+    color: var(--ink);
+    font-weight: 600;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+  }
+  .drawer-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 4px 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .list-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    transition: background 120ms ease;
+  }
+  .list-row:hover { background: var(--surface-hover); }
+  .list-row.active { background: var(--accent-soft); }
+  .list-row-main {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; text-align: left;
+  }
+  .list-row-copy { min-width: 0; flex: 1; display: grid; gap: 2px; }
+  .list-row-title { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list-row.active .list-row-title { color: var(--accent); }
+  .list-row-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .search-input {
+    width: 100%;
+    height: 34px;
+    padding: 0 11px;
+    margin-bottom: 8px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.32);
+    border: 1px solid var(--border);
+    font-size: 12.5px;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .chip {
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    color: var(--muted);
+    background: rgba(255,255,255,0.06);
+    border: 1px solid transparent;
+  }
+  .chip.active { color: var(--accent); background: var(--accent-soft); border-color: rgba(255,159,104,0.3); }
+
+  /* ---------- Variant B: Left Sidebar Workbench ---------- */
+  .sidebar-b {
+    width: 276px;
+    flex: none;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-solid);
+    border-right: 1px solid var(--border);
+    transition: width 260ms var(--ease), opacity 220ms ease;
+    overflow: hidden;
+    z-index: 25;
+  }
+  .sidebar-b.collapsed { width: 0; border-right-width: 0; opacity: 0; }
+  html[data-device="mac"] .sidebar-b-head { padding-top: 40px; }
+  .sidebar-b-head {
+    padding: 14px 14px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .sidebar-b-foot {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  /* ---------- Settings Modal ---------- */
+  .modal-wrap {
+    position: absolute;
+    inset: 0;
+    z-index: 65;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.54);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 200ms ease;
+  }
+  .modal-wrap.open { opacity: 1; pointer-events: auto; }
+  .modal {
+    width: min(460px, 100%);
+    max-height: min(560px, 90%);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+    transform: translateY(10px) scale(0.98);
+    transition: transform 240ms var(--ease);
+  }
+  .modal-wrap.open .modal { transform: translateY(0) scale(1); }
+  .modal-head {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-head h3 { margin: 0; font-size: 15px; font-weight: 650; }
+  .modal-body {
+    padding: 16px 18px 20px;
+    overflow-y: auto;
+    display: grid;
+    gap: 18px;
+  }
+  .setting-group { display: grid; gap: 10px; }
+  .setting-group h4 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .theme-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .theme-card {
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: rgba(255,255,255,0.03);
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    font-size: 12px;
+  }
+  .theme-card.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .swatch { width: 28px; height: 18px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.2); }
+  .account-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.035);
+    border: 1px solid var(--border);
+  }
+  .shortcut-list {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .shortcut-list div { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 7px; background: rgba(255,255,255,0.03); }
+  kbd {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(255,255,255,0.1);
+    color: var(--ink);
+  }
+
+  /* ---------- iPhone Portrait Native Split Layout ---------- */
+  .ios-split {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+  }
+  .ios-video-box {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-top: 44px;
+    background: #000;
+    overflow: hidden;
+    flex: none;
+  }
+  .ios-lower {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-solid);
+    border-top: 1px solid var(--border);
+  }
+  .ios-room-bar {
+    padding: 12px 14px 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ios-pills {
+    padding: 8px 14px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Toast */
+  .toast {
+    position: absolute;
+    top: 58px;
+    left: 50%;
+    transform: translate(-50%, -8px);
+    z-index: 80;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms ease, transform 200ms var(--ease);
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+</style>
+</head>
+<body>
+
+<header class="studio-bar">
+  <div class="studio-title">
+    <span>栖流 Qiliu · UI 重构交互原型</span>
+    <span class="studio-badge">PROTOTYPE</span>
+  </div>
+  <div class="studio-controls">
+    <div class="seg" id="ctrl-variant" aria-label="方案切换">
+      <button data-val="a" class="active">方案 A · 极简沉浸 (IINA)</button>
+      <button data-val="b">方案 B · 双栏工作台</button>
+      <button data-val="c">方案 C · 渐进单侧栏</button>
+    </div>
+    <div class="seg" id="ctrl-device" aria-label="设备切换">
+      <button data-val="mac" class="active">Mac</button>
+      <button data-val="ipad">iPad 横屏</button>
+      <button data-val="iphone">iPhone 竖屏</button>
+    </div>
+    <div class="seg" id="ctrl-phase" aria-label="状态切换">
+      <button data-val="playing" class="active">正在播放</button>
+      <button data-val="idle">空状态</button>
+      <button data-val="error">重连 / 异常</button>
+    </div>
+    <div class="seg" id="ctrl-theme" aria-label="主题切换">
+      <button data-val="neutral" class="active">中性暗黑</button>
+      <button data-val="warm">暖色</button>
+      <button data-val="ice">冰蓝</button>
+    </div>
+  </div>
+</header>
+
+<main class="studio-stage">
+  <div class="device-frame" id="device-frame">
+    <div class="traffic-lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="dynamic-island" aria-hidden="true"></div>
+    <div class="app-root" id="app-root"></div>
+    <div class="toast glass" id="toast"></div>
+  </div>
+  <div class="variant-notes" id="variant-notes"></div>
+</main>
+
+<script>
+(() => {
+  const FAVORITES = [
+    { id: "bili-1", name: "影视飓风", title: "4K 器材测试与后期直播", platform: "Bilibili", live: true, initials: "飓", color: "#fb7299", c1: "#3b2f63", c2: "#b4436c", c3: "#1d3557", url: "https://live.bilibili.com/21452505" },
+    { id: "huya-1", name: "LPL 官方赛事", title: "2026 德玛西亚杯 · 淘汰赛", platform: "虎牙", live: true, initials: "LPL", color: "#f59e0b", c1: "#1e3a5f", c2: "#0f766e", c3: "#7c2d12", url: "https://www.huya.com/660000" },
+    { id: "douyu-1", name: "洞主丨歌神洞庭湖", title: "峡谷之巅双排上分", platform: "斗鱼", live: false, initials: "洞", color: "#f97316", c1: "#27272a", c2: "#52525b", c3: "#18181b", url: "https://www.douyu.com/138243" },
+    { id: "iptv-1", name: "NHK WORLD-JAPAN", title: "Live English News Stream", platform: "电视频道", live: true, initials: "NHK", color: "#38bdf8", c1: "#0c4a6e", c2: "#1e40af", c3: "#0f172a", url: "iptv://channel/NHKWorldJapan.jp" },
+  ];
+
+  const IPTV = [
+    { id: "cctv1", name: "CCTV-1 综合", meta: "中国 · 中文 · 综合", country: "CN", initials: "C1", color: "#ef4444" },
+    { id: "cctv13", name: "CCTV-13 新闻", meta: "中国 · 中文 · 新闻", country: "CN", initials: "13", color: "#dc2626" },
+    { id: "iptv-1", name: "NHK WORLD-JAPAN", meta: "日本 · 英语 · 新闻", country: "JP", initials: "NHK", color: "#38bdf8" },
+    { id: "bbc", name: "BBC News", meta: "英国 · 英语 · 新闻", country: "GB", initials: "BBC", color: "#6366f1" },
+    { id: "arirang", name: "Arirang TV", meta: "韩国 · 英语 · 文化", country: "KR", initials: "AR", color: "#14b8a6" },
+  ];
+
+  const QUALITIES = ["原画 1080p60", "蓝光 8M", "超清 4M", "高清 2M"];
+  const LINES = ["线路 1 · 自动优先", "线路 2 · 腾讯云 CDN", "线路 3 · 备用节点"];
+
+  const VARIANT_META = {
+    a: {
+      title: "方案 A · 极简沉浸（IINA / Apple TV 风格）",
+      desc: "无源时呈现居中开播大厅；播放时 90% 高频控制（暂停、重连、音量、画质、线路、数据浮层、全屏）都在底部自动隐藏的胶囊条里；选台放右侧抽屉（收藏 | 电视），设置放居中独立弹窗。",
+      tags: ["Mac 沉浸感最强", "操作路径最短", "完全消除齿轮过载", "iPad/iOS 易统一"]
+    },
+    b: {
+      title: "方案 B · 双栏工作台（高频切台桌面端）",
+      desc: "左侧为常驻可折叠的原生风格频道栏（顶部贴链接 + 收藏/电视列表 + 底部设置入口），右侧是宽屏视频舞台和简洁控制条。适合习惯边看边频繁切台的桌面用户，收起侧栏即可进入沉浸模式。",
+      tags: ["切台零弹窗", "贴近 macOS 侧栏规范", "小窗/全屏可一键折叠"]
+    },
+    c: {
+      title: "方案 C · 渐进单侧栏 + 底部轻控（改动最小）",
+      desc: "保留现有右侧单侧栏框架，但用清晰图标替换突兀齿轮、把 3+1 割裂导航收束为统一 4 标签（当前 / 收藏 / 电视 / 设置）、统一中性毛玻璃视觉，并在画面底部补齐暂停/音量/画质/全屏快捷条。",
+      tags: ["改造成本最低", "保留熟悉结构", "修复视觉割裂与缺少 HUD"]
+    }
+  };
+
+  const state = {
+    variant: new URLSearchParams(location.search).get("variant") || "a",
+    device: "mac",
+    phase: "playing", // idle | playing | error
+    theme: "neutral",
+    current: FAVORITES[0],
+    paused: false,
+    muted: false,
+    volume: 80,
+    quality: QUALITIES[0],
+    line: LINES[0],
+    openMenu: null, // 'quality' | 'line' | null
+    showStats: false,
+    drawerOpen: false,
+    drawerTab: "favorites", // favorites | iptv | info | settings
+    sidebarCollapsed: false,
+    settingsOpen: false,
+    biliLoggedIn: false,
+    iptvQuery: "",
+    iptvCountry: "",
+    favorites: [...FAVORITES],
+  };
+
+  if (!["a", "b", "c"].includes(state.variant)) state.variant = "a";
+
+  const ICONS = {
+    play: `<svg viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>`,
+    pause: `<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="4" width="4" height="16" rx="1" fill="currentColor" stroke="none"/></svg>`,
+    refresh: `<svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`,
+    vol: `<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+    mute: `<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`,
+    list: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>`,
+    sidebarL: `<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>`,
+    settings: `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`,
+    stats: `<svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>`,
+    full: `<svg viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`,
+    close: `<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    copy: `<svg viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+    star: `<svg viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+    chev: `<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`,
+    trash: `<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>`,
+  };
+
+  let toastTimer;
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), 1900);
+  }
+
+  function playItem(item) {
+    state.current = item;
+    state.phase = "playing";
+    state.paused = false;
+    state.openMenu = null;
+    if (state.variant === "a" || state.variant === "c") state.drawerOpen = false;
+    syncStudioControls();
+    render();
+    showToast(`正在播放 · ${item.name}`);
+  }
+
+  function handleUrlSubmit(raw) {
+    const val = (raw || "").trim();
+    if (!val) return showToast("请输入直播间链接");
+    const custom = {
+      id: "custom-" + Date.now(),
+      name: val.includes("huya") ? "虎牙直播间" : val.includes("douyu") ? "斗鱼直播间" : "自定义直播间",
+      title: val,
+      platform: val.includes("huya") ? "虎牙" : val.includes("bilibili") ? "Bilibili" : "直链",
+      live: true,
+      initials: "LIVE",
+      color: "#ff9f68",
+      c1: "#334155", c2: "#0f766e", c3: "#4338ca",
+      url: val
+    };
+    playItem(custom);
+  }
+
+  function renderVideoCanvas() {
+    const cur = state.current;
+    const isIdle = state.phase === "idle";
+    const style = cur ? `--stream-c1:${cur.c1};--stream-c2:${cur.c2};--stream-c3:${cur.c3}` : "";
+    return `
+      <div class="video-canvas ${isIdle ? "is-idle" : ""} ${state.paused ? "is-paused" : ""}" style="${style}">
+        <div class="video-bg"></div>
+        ${!isIdle ? `
+          <div class="video-watermark">
+            <div class="video-watermark-inner">
+              <span class="video-watermark-tag">
+                <span class="live-dot ${state.phase === "error" ? "err" : state.paused ? "warn" : ""}"></span>
+                ${state.phase === "error" ? "CONNECTION LOST" : state.paused ? "PAUSED" : `${cur.platform} · ${state.quality}`}
+              </span>
+              <h2>${cur.name}</h2>
+              <p>${cur.title}</p>
+            </div>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }
+
+  function renderStatsCard() {
+    return `
+      <div class="stats-card glass ${state.showStats && state.phase === "playing" ? "open" : ""}">
+        <div class="stats-head">
+          <span>实时播放数据</span>
+          <button class="icon-btn" style="width:24px;height:24px" data-act="toggle-stats">${ICONS.close}</button>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-item"><span>分辨率 / 帧率</span><strong>1920×1080 · 60fps</strong></div>
+          <div class="stat-item"><span>实时码率</span><strong>7.8 Mbps</strong></div>
+          <div class="stat-item"><span>缓冲时长</span><strong>1.6 秒</strong></div>
+          <div class="stat-item"><span>掉帧</span><strong>0 帧 (0.00%)</strong></div>
+          <div class="stat-item" style="grid-column:1/-1"><span>当前线路</span><strong>${state.line}</strong></div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHudBottom(compact = false) {
+    if (state.phase === "idle") return "";
+    return `
+      <div class="hud-bottom-wrap">
+        ${state.phase === "error" ? `
+          <div class="status-pill glass">
+            <span class="live-dot err"></span>
+            <span>直播流连接中断，正在尝试恢复…</span>
+            <button class="pill-btn accent" data-act="reconnect">立即重连</button>
+          </div>
+        ` : ""}
+        <div class="hud-capsule glass">
+          <div class="hud-group">
+            <button class="icon-btn" data-act="toggle-pause" title="播放 / 暂停 (Space)">${state.paused ? ICONS.play : ICONS.pause}</button>
+            <button class="icon-btn" data-act="reconnect" title="刷新重连 (R)">${ICONS.refresh}</button>
+            <div class="vol-inline">
+              <button class="icon-btn" data-act="toggle-mute" title="静音 (M)">${state.muted || state.volume === 0 ? ICONS.mute : ICONS.vol}</button>
+              ${!compact ? `<input class="vol-slider" type="range" min="0" max="100" value="${state.muted ? 0 : state.volume}" data-act="volume" />` : ""}
+            </div>
+          </div>
+          <div class="hud-group">
+            <div class="popover-wrap">
+              <button class="pill-btn" data-act="menu-quality">${state.quality.split(" ")[0]} ${ICONS.chev}</button>
+              <div class="popover-menu glass ${state.openMenu === "quality" ? "open" : ""}">
+                ${QUALITIES.map(q => `<button class="${q === state.quality ? "selected" : ""}" data-pick-quality="${q}"><span>${q}</span>${q === state.quality ? "✓" : ""}</button>`).join("")}
+              </div>
+            </div>
+            <div class="popover-wrap">
+              <button class="pill-btn" data-act="menu-line">${state.line.split(" · ")[0]} ${ICONS.chev}</button>
+              <div class="popover-menu glass ${state.openMenu === "line" ? "open" : ""}">
+                ${LINES.map(l => `<button class="${l === state.line ? "selected" : ""}" data-pick-line="${l}"><span>${l}</span>${l === state.line ? "✓" : ""}</button>`).join("")}
+              </div>
+            </div>
+            ${!compact ? `
+              <div class="divider-v"></div>
+              <button class="icon-btn ${state.showStats ? "active" : ""}" data-act="toggle-stats" title="实时播放数据">${ICONS.stats}</button>
+              <button class="icon-btn" data-act="fullscreen" title="全屏 (F)">${ICONS.full}</button>
+            ` : ""}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderFavoritesList() {
+    if (!state.favorites.length) {
+      return `<div style="padding:36px 12px;text-align:center;color:var(--muted);font-size:12.5px">还没有收藏，粘贴链接或从电视频道添加</div>`;
+    }
+    return state.favorites.map(f => {
+      const active = state.phase !== "idle" && state.current?.id === f.id;
+      return `
+        <div class="list-row ${active ? "active" : ""}">
+          <button class="list-row-main" data-play-fav="${f.id}">
+            <span class="avatar" style="background:${f.color}">${f.initials}</span>
+            <span class="list-row-copy">
+              <span class="list-row-title">${f.name}</span>
+              <span class="list-row-sub">${f.platform} · ${f.title}</span>
+            </span>
+            ${active ? `<span class="live-pill">观看中</span>` : f.live ? `<span class="live-dot" title="直播中"></span>` : ""}
+          </button>
+          <button class="icon-btn" style="width:28px;height:28px;color:var(--quiet)" data-del-fav="${f.id}" title="移除收藏">${ICONS.trash}</button>
+        </div>
+      `;
+    }).join("");
+  }
+
+  function renderIptvList() {
+    const q = state.iptvQuery.toLowerCase();
+    const filtered = IPTV.filter(c =>
+      (!state.iptvCountry || c.country === state.iptvCountry) &&
+      (!q || c.name.toLowerCase().includes(q) || c.meta.toLowerCase().includes(q))
+    );
+    const countries = [["", "全部"], ["CN", "中国"], ["JP", "日本"], ["GB", "英国"], ["KR", "韩国"]];
+    return `
+      <input class="search-input" type="search" placeholder="搜索电视频道名称或地区…" value="${state.iptvQuery}" data-act="iptv-search" />
+      <div class="chip-row">
+        ${countries.map(([code, label]) => `<button class="chip ${state.iptvCountry === code ? "active" : ""}" data-iptv-country="${code}">${label}</button>`).join("")}
+      </div>
+      ${filtered.map(c => {
+        const saved = state.favorites.some(f => f.id === c.id);
+        return `
+          <div class="list-row ${state.current?.id === c.id && state.phase !== "idle" ? "active" : ""}">
+            <button class="list-row-main" data-play-iptv="${c.id}">
+              <span class="avatar" style="background:${c.color};border-radius:9px">${c.initials}</span>
+              <span class="list-row-copy">
+                <span class="list-row-title">${c.name}</span>
+                <span class="list-row-sub">${c.meta}</span>
+              </span>
+            </button>
+            <button class="icon-btn ${saved ? "active" : ""}" style="width:30px;height:30px" data-save-iptv="${c.id}" title="${saved ? "已收藏" : "收藏频道"}">${ICONS.star}</button>
+          </div>
+        `;
+      }).join("")}
+    `;
+  }
+
+  function renderSettingsContent() {
+    return `
+      <div class="setting-group">
+        <h4>外观配色</h4>
+        <div class="theme-cards">
+          ${[
+            ["neutral", "中性暗黑", "linear-gradient(135deg,#18191d 50%,#ff9f68 50%)"],
+            ["warm", "暖色", "linear-gradient(135deg,#2a1d17 50%,#ffb58a 50%)"],
+            ["ice", "冰蓝", "linear-gradient(135deg,#122238 50%,#8ad2ff 50%)"]
+          ].map(([id, label, bg]) => `
+            <button class="theme-card ${state.theme === id ? "active" : ""}" data-set-theme="${id}">
+              <span class="swatch" style="background:${bg}"></span>
+              <span>${label}</span>
+            </button>
+          `).join("")}
+        </div>
+      </div>
+      <div class="setting-group">
+        <h4>Bilibili 账号</h4>
+        <div class="account-box">
+          <div style="display:flex;align-items:center;gap:10px">
+            <span class="avatar" style="background:${state.biliLoggedIn ? "#fb7299" : "#27272a"}">B</span>
+            <div>
+              <div style="font-size:13px;font-weight:600">${state.biliLoggedIn ? "Kihara（已登录）" : "未登录（游客画质）"}</div>
+              <div style="font-size:11.5px;color:var(--muted)">${state.biliLoggedIn ? "已自动启用账号最高可用画质" : "扫码登录后解锁原画 / 高码率"}</div>
+            </div>
+          </div>
+          <button class="pill-btn ${state.biliLoggedIn ? "" : "accent"}" data-act="toggle-bili">${state.biliLoggedIn ? "退出登录" : "扫码登录"}</button>
+        </div>
+      </div>
+      <div class="setting-group">
+        <h4>快捷键</h4>
+        <div class="shortcut-list">
+          <div><span>播放 / 暂停</span><kbd>Space</kbd></div>
+          <div><span>全屏切换</span><kbd>F</kbd></div>
+          <div><span>粘贴链接</span><kbd>⌘L</kbd></div>
+          <div><span>选台面板</span><kbd>I</kbd></div>
+          <div><span>静音切换</span><kbd>M</kbd></div>
+          <div><span>刷新重连</span><kbd>R</kbd></div>
+        </div>
+      </div>
+      <div style="font-size:11.5px;color:var(--quiet);display:flex;justify-content:space-between;padding-top:4px;border-top:1px solid var(--border)">
+        <span>栖流 Qiliu · v1.6.0-prototype</span>
+        <span>自动体验补丁已开启</span>
+      </div>
+    `;
+  }
+
+  function renderSettingsModal() {
+    return `
+      <div class="modal-wrap ${state.settingsOpen ? "open" : ""}" data-act="close-settings-backdrop">
+        <div class="modal glass" onclick="event.stopPropagation()">
+          <div class="modal-head">
+            <h3>偏好设置</h3>
+            <button class="icon-btn" data-act="close-settings">${ICONS.close}</button>
+          </div>
+          <div class="modal-body">${renderSettingsContent()}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  /* ---------- iPhone Portrait Native Layout (shared across variants for comparison) ---------- */
+  function renderIphonePortrait() {
+    const cur = state.current;
+    const isIdle = state.phase === "idle";
+    return `
+      <div class="ios-split">
+        <div class="ios-video-box">
+          ${renderVideoCanvas()}
+          ${!isIdle ? `
+            <div style="position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:space-between;padding:10px 12px;background:var(--scrim-bottom)">
+              <div style="display:flex;gap:4px">
+                <button class="icon-btn" data-act="toggle-pause">${state.paused ? ICONS.play : ICONS.pause}</button>
+                <button class="icon-btn" data-act="toggle-mute">${state.muted ? ICONS.mute : ICONS.vol}</button>
+              </div>
+              <button class="icon-btn" data-act="fullscreen">${ICONS.full}</button>
+            </div>
+          ` : `
+            <div style="position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13px">
+              选择下方频道或粘贴链接开始观看
+            </div>
+          `}
+        </div>
+        <div class="ios-lower">
+          ${!isIdle ? `
+            <div class="ios-room-bar">
+              <div class="room-meta">
+                <span class="avatar" style="background:${cur.color}">${cur.initials}</span>
+                <div class="room-text">
+                  <div class="room-title">${cur.name}</div>
+                  <div class="room-sub">${cur.platform} · ${cur.title}</div>
+                </div>
+              </div>
+              <button class="icon-btn" data-act="open-settings">${ICONS.settings}</button>
+            </div>
+            <div class="ios-pills">
+              <button class="pill-btn" data-act="cycle-quality">${state.quality.split(" ")[0]}</button>
+              <button class="pill-btn" data-act="cycle-line">${state.line.split(" · ")[0]}</button>
+              <button class="pill-btn" data-act="reconnect">重连</button>
+              <button class="pill-btn" data-act="copy-url">复制链接</button>
+            </div>
+          ` : `
+            <div class="ios-room-bar">
+              <strong style="font-size:15px">栖流</strong>
+              <button class="icon-btn" data-act="open-settings">${ICONS.settings}</button>
+            </div>
+          `}
+          <form class="drawer-url" style="margin:10px 12px 8px" data-form="url">
+            <input placeholder="粘贴直播间链接…" />
+            <button type="submit" class="pill-btn accent" style="height:28px">播放</button>
+          </form>
+          <div class="drawer-tabs" style="margin:0 12px 6px">
+            <button class="${state.drawerTab !== "iptv" ? "active" : ""}" data-tab="favorites">收藏</button>
+            <button class="${state.drawerTab === "iptv" ? "active" : ""}" data-tab="iptv">电视频道</button>
+          </div>
+          <div class="drawer-body">
+            ${state.drawerTab === "iptv" ? renderIptvList() : renderFavoritesList()}
+          </div>
+        </div>
+        ${renderSettingsModal()}
+      </div>
+    `;
+  }
+
+  /* ---------- Variant A: Minimalist Immersive (IINA / Apple TV) ---------- */
+  function renderVariantA() {
+    const cur = state.current;
+    const isIdle = state.phase === "idle";
+    return `
+      <div class="video-stage">
+        ${renderVideoCanvas()}
+        ${isIdle ? `
+          <div class="hud-top clear-traffic" style="background:none">
+            <div></div>
+            <div class="hud-actions">
+              <button class="icon-btn" data-act="open-settings" title="偏好设置 (,)">${ICONS.settings}</button>
+            </div>
+          </div>
+          <div class="lobby">
+            <div class="lobby-inner">
+              <div class="lobby-brand">
+                <div class="lobby-brand-left">
+                  <div class="brand-mark">栖</div>
+                  <div>
+                    <h1>栖流</h1>
+                    <span>粘贴虎牙、B站、斗鱼、抖音或直链开始观看</span>
+                  </div>
+                </div>
+              </div>
+              <form class="url-bar" data-form="url">
+                <input placeholder="粘贴直播间链接，按回车立即播放…" />
+                <button type="submit" class="pill-btn accent" style="height:34px;padding:0 14px">播放</button>
+              </form>
+              <div class="section-label">
+                <span>我的收藏</span>
+                <button class="link-btn" data-act="open-iptv">浏览电视频道 ›</button>
+              </div>
+              <div class="fav-grid">
+                ${state.favorites.map(f => `
+                  <button class="fav-card" data-play-fav="${f.id}">
+                    <span class="avatar" style="background:${f.color}">${f.initials}</span>
+                    <span class="fav-card-copy">
+                      <span class="fav-card-name">${f.name}</span>
+                      <span class="fav-card-sub">${f.platform} · ${f.title}</span>
+                    </span>
+                    ${f.live ? `<span class="live-pill">直播中</span>` : ""}
+                  </button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+        ` : `
+          <div class="hud-top clear-traffic">
+            <div class="room-meta">
+              <span class="avatar" style="background:${cur.color}">${cur.initials}</span>
+              <div class="room-text">
+                <div class="room-title-row">
+                  <span class="live-dot ${state.phase === "error" ? "err" : ""}"></span>
+                  <span class="room-title">${cur.name}</span>
+                  <button class="icon-btn" style="width:24px;height:24px;opacity:0.75" data-act="copy-url" title="复制直播间链接">${ICONS.copy}</button>
+                </div>
+                <div class="room-sub">${cur.platform} · ${cur.title}</div>
+              </div>
+            </div>
+            <div class="hud-actions">
+              <button class="pill-btn" data-act="toggle-drawer" title="选台列表 (I)">${ICONS.list} <span>选台</span></button>
+              <button class="icon-btn" data-act="open-settings" title="偏好设置 (,)">${ICONS.settings}</button>
+            </div>
+          </div>
+          ${renderStatsCard()}
+          ${renderHudBottom()}
+        `}
+
+        <div class="backdrop ${state.drawerOpen ? "open" : ""}" data-act="close-drawer"></div>
+        <aside class="drawer glass ${state.drawerOpen ? "open" : ""}">
+          <div class="drawer-head">
+            <h3>选台</h3>
+            <button class="icon-btn" data-act="close-drawer">${ICONS.close}</button>
+          </div>
+          <form class="drawer-url" data-form="url">
+            <input placeholder="粘贴直播间链接 (⌘L)…" />
+            <button type="submit" class="pill-btn accent" style="height:26px">播放</button>
+          </form>
+          <div class="drawer-tabs">
+            <button class="${state.drawerTab !== "iptv" ? "active" : ""}" data-tab="favorites">收藏 (${state.favorites.length})</button>
+            <button class="${state.drawerTab === "iptv" ? "active" : ""}" data-tab="iptv">电视频道</button>
+          </div>
+          <div class="drawer-body">
+            ${state.drawerTab === "iptv" ? renderIptvList() : renderFavoritesList()}
+          </div>
+        </aside>
+
+        ${renderSettingsModal()}
+      </div>
+    `;
+  }
+
+  /* ---------- Variant B: Collapsible Left Sidebar Workbench ---------- */
+  function renderVariantB() {
+    const cur = state.current;
+    const isIdle = state.phase === "idle";
+    return `
+      <aside class="sidebar-b ${state.sidebarCollapsed ? "collapsed" : ""}">
+        <div class="sidebar-b-head">
+          <div style="display:flex;align-items:center;gap:8px">
+            <div class="brand-mark" style="width:24px;height:24px;border-radius:7px;font-size:12px">栖</div>
+            <strong style="font-size:14px">栖流</strong>
+          </div>
+          <button class="icon-btn" style="width:28px;height:28px" data-act="toggle-sidebar" title="收起侧栏">${ICONS.sidebarL}</button>
+        </div>
+        <form class="drawer-url" data-form="url">
+          <input placeholder="粘贴链接回车播放 (⌘L)" />
+          <button type="submit" class="pill-btn accent" style="height:26px;padding:0 8px">播</button>
+        </form>
+        <div class="drawer-tabs">
+          <button class="${state.drawerTab !== "iptv" ? "active" : ""}" data-tab="favorites">收藏</button>
+          <button class="${state.drawerTab === "iptv" ? "active" : ""}" data-tab="iptv">电视频道</button>
+        </div>
+        <div class="drawer-body">
+          ${state.drawerTab === "iptv" ? renderIptvList() : renderFavoritesList()}
+        </div>
+        <div class="sidebar-b-foot">
+          <span>${state.biliLoggedIn ? "B站已登录" : "B站未登录"}</span>
+          <button class="pill-btn" style="height:26px" data-act="open-settings">${ICONS.settings} <span>设置</span></button>
+        </div>
+      </aside>
+
+      <div class="video-stage">
+        ${renderVideoCanvas()}
+        ${isIdle ? `
+          <div class="hud-top ${state.sidebarCollapsed ? "clear-traffic" : ""}" style="background:none">
+            <div>
+              ${state.sidebarCollapsed ? `<button class="pill-btn" data-act="toggle-sidebar">${ICONS.sidebarL} <span>展开频道栏</span></button>` : ""}
+            </div>
+            <div class="hud-actions">
+              <button class="icon-btn" data-act="open-settings">${ICONS.settings}</button>
+            </div>
+          </div>
+          <div class="lobby">
+            <div style="text-align:center;display:grid;gap:10px;justify-items:center;max-width:360px">
+              <div class="brand-mark" style="width:46px;height:46px;border-radius:14px;font-size:20px">栖</div>
+              <h2 style="margin:0;font-size:18px">从左侧选择收藏或电视频道</h2>
+              <p style="margin:0;font-size:13px;color:var(--muted)">也可以直接在左上角粘贴虎牙、Bilibili、斗鱼、抖音或直链开始播放。</p>
+            </div>
+          </div>
+        ` : `
+          <div class="hud-top ${state.sidebarCollapsed ? "clear-traffic" : ""}">
+            <div class="room-meta">
+              ${state.sidebarCollapsed ? `<button class="icon-btn" data-act="toggle-sidebar" title="展开侧栏">${ICONS.sidebarL}</button>` : ""}
+              <span class="avatar" style="background:${cur.color}">${cur.initials}</span>
+              <div class="room-text">
+                <div class="room-title-row">
+                  <span class="live-dot ${state.phase === "error" ? "err" : ""}"></span>
+                  <span class="room-title">${cur.name}</span>
+                  <button class="icon-btn" style="width:24px;height:24px;opacity:0.75" data-act="copy-url">${ICONS.copy}</button>
+                </div>
+                <div class="room-sub">${cur.platform} · ${cur.title}</div>
+              </div>
+            </div>
+            <div class="hud-actions">
+              <button class="icon-btn" data-act="toggle-sidebar" title="折叠 / 展开侧栏">${ICONS.sidebarL}</button>
+            </div>
+          </div>
+          ${renderStatsCard()}
+          ${renderHudBottom()}
+        `}
+        ${renderSettingsModal()}
+      </div>
+    `;
+  }
+
+  /* ---------- Variant C: Refined Single Drawer + Light Bottom HUD ---------- */
+  function renderVariantC() {
+    const cur = state.current;
+    const isIdle = state.phase === "idle";
+    const tab = ["info", "favorites", "iptv", "settings"].includes(state.drawerTab) ? state.drawerTab : "info";
+    return `
+      <div class="video-stage">
+        ${renderVideoCanvas()}
+        <div class="hud-top clear-traffic">
+          ${!isIdle ? `
+            <div class="room-meta">
+              <span class="avatar" style="background:${cur.color}">${cur.initials}</span>
+              <div class="room-text">
+                <div class="room-title-row">
+                  <span class="live-dot ${state.phase === "error" ? "err" : ""}"></span>
+                  <span class="room-title">${cur.name}</span>
+                </div>
+                <div class="room-sub">${cur.platform} · ${cur.title}</div>
+              </div>
+            </div>
+          ` : `<div></div>`}
+          <div class="hud-actions">
+            <button class="pill-btn ${state.drawerOpen ? "accent" : ""}" data-act="toggle-drawer">${ICONS.list} <span>${state.drawerOpen ? "收起面板" : "观看面板"}</span></button>
+          </div>
+        </div>
+
+        ${isIdle ? `
+          <div class="lobby" style="padding-right:${state.drawerOpen ? "360px" : "24px"};transition:padding 280ms var(--ease)">
+            <div style="text-align:center;display:grid;gap:10px;justify-items:center">
+              <div class="brand-mark" style="width:44px;height:44px;border-radius:13px;font-size:19px">栖</div>
+              <h2 style="margin:0;font-size:18px">等待直播源</h2>
+              <p style="margin:0;font-size:13px;color:var(--muted)">打开右侧观看面板贴入链接，或选择收藏与电视频道</p>
+              ${!state.drawerOpen ? `<button class="pill-btn accent" style="height:34px;padding:0 16px;margin-top:6px" data-act="toggle-drawer">打开观看面板</button>` : ""}
+            </div>
+          </div>
+        ` : `
+          ${renderStatsCard()}
+          ${renderHudBottom()}
+        `}
+
+        <div class="backdrop ${state.drawerOpen ? "open" : ""}" data-act="close-drawer"></div>
+        <aside class="drawer glass ${state.drawerOpen ? "open" : ""}">
+          <div class="drawer-head">
+            <h3>栖流</h3>
+            <button class="icon-btn" data-act="close-drawer">${ICONS.close}</button>
+          </div>
+          <div class="drawer-tabs">
+            <button class="${tab === "info" ? "active" : ""}" data-tab="info">当前</button>
+            <button class="${tab === "favorites" ? "active" : ""}" data-tab="favorites">收藏</button>
+            <button class="${tab === "iptv" ? "active" : ""}" data-tab="iptv">电视</button>
+            <button class="${tab === "settings" ? "active" : ""}" data-tab="settings">设置</button>
+          </div>
+          <div class="drawer-body" style="padding:8px 16px 16px;gap:14px">
+            ${tab === "info" ? `
+              <form class="drawer-url" style="margin:0" data-form="url">
+                <input placeholder="粘贴直播间链接…" />
+                <button type="submit" class="pill-btn accent" style="height:26px">播放</button>
+              </form>
+              ${!isIdle ? `
+                <div class="account-box" style="flex-direction:column;align-items:stretch;gap:10px">
+                  <div style="display:flex;align-items:center;justify-content:space-between">
+                    <strong style="font-size:13.5px">${cur.name}</strong>
+                    <span class="live-pill">${state.phase === "error" ? "重连中" : "正在看"}</span>
+                  </div>
+                  <div style="font-size:12px;color:var(--muted)">${cur.platform} · ${cur.title}</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                    <button class="pill-btn" style="justify-content:center" data-act="cycle-quality">${state.quality.split(" ")[0]}</button>
+                    <button class="pill-btn" style="justify-content:center" data-act="cycle-line">${state.line.split(" · ")[0]}</button>
+                  </div>
+                </div>
+                <div class="account-box" style="flex-direction:column;align-items:stretch;gap:8px">
+                  <div style="font-size:12px;font-weight:600;color:var(--muted)">播放详情</div>
+                  <div class="stats-grid">
+                    <div class="stat-item"><span>分辨率</span><strong>1920×1080 · 60fps</strong></div>
+                    <div class="stat-item"><span>实时码率</span><strong>7.8 Mbps</strong></div>
+                    <div class="stat-item"><span>缓冲</span><strong>1.6 秒</strong></div>
+                    <div class="stat-item"><span>掉帧</span><strong>0 帧</strong></div>
+                  </div>
+                </div>
+              ` : `<div style="font-size:12.5px;color:var(--muted);padding:12px 0">贴入链接或切换到「收藏 / 电视」开始播放。</div>`}
+            ` : tab === "favorites" ? renderFavoritesList()
+              : tab === "iptv" ? renderIptvList()
+              : renderSettingsContent()}
+          </div>
+        </aside>
+      </div>
+    `;
+  }
+
+  function render() {
+    document.documentElement.dataset.variant = state.variant;
+    document.documentElement.dataset.device = state.device;
+    document.documentElement.dataset.theme = state.theme;
+
+    const root = document.getElementById("app-root");
+    if (state.device === "iphone") {
+      root.innerHTML = renderIphonePortrait();
+    } else if (state.variant === "a") {
+      root.innerHTML = renderVariantA();
+    } else if (state.variant === "b") {
+      root.innerHTML = renderVariantB();
+    } else {
+      root.innerHTML = renderVariantC();
+    }
+
+    const meta = VARIANT_META[state.variant];
+    document.getElementById("variant-notes").innerHTML = `
+      <div><strong>${meta.title}</strong>：${meta.desc}</div>
+      <div class="variant-tags">${meta.tags.map(t => `<span>${t}</span>`).join("")}</div>
+    `;
+  }
+
+  function syncStudioControls() {
+    const sync = (id, val) => {
+      document.querySelectorAll(`#${id} button`).forEach(b => b.classList.toggle("active", b.dataset.val === val));
+    };
+    sync("ctrl-variant", state.variant);
+    sync("ctrl-device", state.device);
+    sync("ctrl-phase", state.phase);
+    sync("ctrl-theme", state.theme);
+  }
+
+  // Studio bar bindings
+  document.getElementById("ctrl-variant").addEventListener("click", e => {
+    const btn = e.target.closest("button"); if (!btn) return;
+    state.variant = btn.dataset.val;
+    state.openMenu = null;
+    state.settingsOpen = false;
+    state.drawerOpen = state.variant === "c" && state.phase === "idle";
+    if (state.variant === "c") state.drawerTab = "info";
+    else if (state.drawerTab === "info" || state.drawerTab === "settings") state.drawerTab = "favorites";
+    history.replaceState(null, "", `?variant=${state.variant}`);
+    syncStudioControls(); render();
+  });
+  document.getElementById("ctrl-device").addEventListener("click", e => {
+    const btn = e.target.closest("button"); if (!btn) return;
+    state.device = btn.dataset.val;
+    state.openMenu = null;
+    syncStudioControls(); render();
+  });
+  document.getElementById("ctrl-phase").addEventListener("click", e => {
+    const btn = e.target.closest("button"); if (!btn) return;
+    state.phase = btn.dataset.val;
+    state.openMenu = null;
+    if (state.variant === "c" && state.phase === "idle") state.drawerOpen = true;
+    syncStudioControls(); render();
+  });
+  document.getElementById("ctrl-theme").addEventListener("click", e => {
+    const btn = e.target.closest("button"); if (!btn) return;
+    state.theme = btn.dataset.val;
+    syncStudioControls(); render();
+  });
+
+  // App interactive event delegation
+  const root = document.getElementById("app-root");
+  root.addEventListener("submit", e => {
+    const form = e.target.closest("form[data-form='url']");
+    if (!form) return;
+    e.preventDefault();
+    const input = form.querySelector("input");
+    handleUrlSubmit(input.value);
+  });
+
+  root.addEventListener("input", e => {
+    if (e.target.dataset.act === "volume") {
+      state.volume = Number(e.target.value);
+      state.muted = state.volume === 0;
+      return;
+    }
+    if (e.target.dataset.act === "iptv-search") {
+      state.iptvQuery = e.target.value;
+      const pos = e.target.selectionStart;
+      render();
+      const el = root.querySelector("[data-act='iptv-search']");
+      if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+    }
+  });
+
+  root.addEventListener("click", e => {
+    const el = e.target.closest("[data-act],[data-play-fav],[data-del-fav],[data-play-iptv],[data-save-iptv],[data-tab],[data-pick-quality],[data-pick-line],[data-set-theme],[data-iptv-country]");
+    if (!el) {
+      if (state.openMenu) { state.openMenu = null; render(); }
+      return;
+    }
+    if (el.dataset.playFav) {
+      const f = state.favorites.find(x => x.id === el.dataset.playFav);
+      if (f) playItem(f);
+      return;
+    }
+    if (el.dataset.delFav) {
+      state.favorites = state.favorites.filter(x => x.id !== el.dataset.delFav);
+      render(); showToast("已移除收藏");
+      return;
+    }
+    if (el.dataset.playIptv) {
+      const c = IPTV.find(x => x.id === el.dataset.playIptv);
+      if (c) playItem({ ...c, title: c.meta, platform: "电视频道", live: true, c1: "#0c4a6e", c2: "#1e3a8a", c3: "#111827", url: `iptv://channel/${c.id}` });
+      return;
+    }
+    if (el.dataset.saveIptv) {
+      const c = IPTV.find(x => x.id === el.dataset.saveIptv);
+      if (!c) return;
+      const exists = state.favorites.some(f => f.id === c.id);
+      if (exists) {
+        state.favorites = state.favorites.filter(f => f.id !== c.id);
+        showToast(`已取消收藏 ${c.name}`);
+      } else {
+        state.favorites.unshift({ ...c, title: c.meta, platform: "电视频道", live: true, c1: "#0c4a6e", c2: "#1e3a8a", c3: "#111827", url: `iptv://channel/${c.id}` });
+        showToast(`已收藏 ${c.name}`);
+      }
+      render();
+      return;
+    }
+    if (el.dataset.tab) { state.drawerTab = el.dataset.tab; render(); return; }
+    if (el.dataset.iptvCountry !== undefined) { state.iptvCountry = el.dataset.iptvCountry; render(); return; }
+    if (el.dataset.pickQuality) { state.quality = el.dataset.pickQuality; state.openMenu = null; render(); showToast(`已切换画质：${state.quality}`); return; }
+    if (el.dataset.pickLine) { state.line = el.dataset.pickLine; state.openMenu = null; render(); showToast(`已切换：${state.line}`); return; }
+    if (el.dataset.setTheme) { state.theme = el.dataset.setTheme; syncStudioControls(); render(); return; }
+
+    switch (el.dataset.act) {
+      case "toggle-pause": state.paused = !state.paused; render(); break;
+      case "toggle-mute": state.muted = !state.muted; render(); break;
+      case "reconnect": state.phase = "playing"; state.paused = false; syncStudioControls(); render(); showToast("已重新连接直播流"); break;
+      case "menu-quality": state.openMenu = state.openMenu === "quality" ? null : "quality"; render(); break;
+      case "menu-line": state.openMenu = state.openMenu === "line" ? null : "line"; render(); break;
+      case "cycle-quality":
+        state.quality = QUALITIES[(QUALITIES.indexOf(state.quality) + 1) % QUALITIES.length];
+        render(); showToast(`画质：${state.quality}`); break;
+      case "cycle-line":
+        state.line = LINES[(LINES.indexOf(state.line) + 1) % LINES.length];
+        render(); showToast(`线路：${state.line}`); break;
+      case "toggle-stats": state.showStats = !state.showStats; render(); break;
+      case "toggle-drawer": state.drawerOpen = !state.drawerOpen; state.openMenu = null; render(); break;
+      case "close-drawer": state.drawerOpen = false; render(); break;
+      case "open-iptv": state.drawerTab = "iptv"; state.drawerOpen = true; render(); break;
+      case "toggle-sidebar": state.sidebarCollapsed = !state.sidebarCollapsed; render(); break;
+      case "open-settings": state.settingsOpen = true; state.openMenu = null; render(); break;
+      case "close-settings": case "close-settings-backdrop": state.settingsOpen = false; render(); break;
+      case "toggle-bili": state.biliLoggedIn = !state.biliLoggedIn; render(); showToast(state.biliLoggedIn ? "模拟 B站登录成功" : "已退出登录"); break;
+      case "copy-url": showToast("已复制当前直播间链接"); break;
+      case "fullscreen": showToast("已切换全屏（原型示意）"); break;
+    }
+  });
+
+  syncStudioControls();
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+<Scheme version="1.7">
+<BuildAction buildImplicitDependencies="YES"><BuildActionEntries>
+<BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
+<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000003" BuildableName="Qiliu.app" BlueprintName="Qiliu" ReferencedContainer="container:Qiliu.xcodeproj"/>
+</BuildActionEntry></BuildActionEntries></BuildAction>
+<TestAction buildConfiguration="Debug"><Testables><TestableReference skipped="NO" parallelizable="NO">
+<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000004" BuildableName="QiliuUITests.xctest" BlueprintName="QiliuUITests" ReferencedContainer="container:Qiliu.xcodeproj"/>
+</TestableReference></Testables></TestAction>
+<LaunchAction buildConfiguration="Debug"><BuildableProductRunnable runnableDebuggingMode="0">
+<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000003" BuildableName="Qiliu.app" BlueprintName="Qiliu" ReferencedContainer="container:Qiliu.xcodeproj"/>
+</BuildableProductRunnable></LaunchAction>
+<ProfileAction buildConfiguration="Release"/>
+<AnalyzeAction buildConfiguration="Debug"/>
+<ArchiveAction buildConfiguration="Release"/>
+</Scheme>

@@ -1,0 +1,28 @@
+START iptv:CCTV1.cn
+IPTV 8511 languages 8511
+LINE 1/1 quality  options []
+WAIT status=0 http=0
+FRAME 1920x1080
+WAIT status=0 http=0
+LINE 1/1 quality  options []
+WAIT status=0 http=0
+FRAME 1920x1080
+WAIT status=0 http=0
+RESULT 0 samples=1 dt=0.0 
+START www.huya.com/660000
+LINE 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 1280x720
+WAIT status=1 http=-12660
+RESULT 0 samples=41 dt=10.215294872 1280 × 720 · 丢帧 0 · 卡顿 0
+LINE 1/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 2/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 800x450
+RESULT 1 samples=18 dt=4.135785835 800 × 450 · 丢帧 0 · 卡顿 0
+LINE 3/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 4/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 5/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 1/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 2/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 800x450
+RESULT 2 samples=18 dt=4.18097864 800 × 450 · 丢帧 0 · 卡顿 0
+DONE

@@ -1,0 +1,103 @@
+START www.huya.com/660000
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 3/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 4/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE qiliu-hls 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+RECONNECT samples=0 dt=0.0
+LINE https 5/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+ERROR 线路暂时不可用，请重试或换台
+RESULT 0 samples=0 dt=0.0 
+DONE

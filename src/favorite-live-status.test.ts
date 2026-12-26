@@ -25,6 +25,23 @@ describe("favorite live status", () => {
     expect(status.isLive("0")).toBe(false);
   });
 
+  it("keeps the last answer while a new check is due so groups stay put", async () => {
+    let now = 0;
+    const query = vi.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(false);
+    const status = new FavoriteLiveStatus(query, () => {}, () => now);
+    expect(status.state("0")).toBe("unknown");
+    await status.refresh([rooms[0]]);
+    now = 65_000;
+    expect(status.state("0")).toBe("live");
+    await status.refresh([rooms[0]]);
+    expect(status.state("0")).toBe("unknown");
+    now += 60_000;
+    await status.refresh([rooms[0]]);
+    expect(status.state("0")).toBe("offline");
+    now += 120_000;
+    expect(status.state("0")).toBe("unknown");
+  });
+
   it("limits concurrency and deduplicates overlapping refreshes", async () => {
     let active = 0;
     let peak = 0;

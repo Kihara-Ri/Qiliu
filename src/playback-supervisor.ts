@@ -1,17 +1,10 @@
-import { createIptvHls } from "./iptv-hls-loader";
+import { mediaErrorMessage, waitForMediaMetadata, withTimeout } from "./playback/media";
 import { normalizeLiveSource } from "./source-library";
-import { invoke } from "@tauri-apps/api/core";
-import Hls, {
-  ErrorDetails,
-  ErrorTypes,
-  type ErrorData,
-  type HlsConfig,
-  type FragLoadedData,
-} from "hls.js";
-import mpegts from "mpegts.js";
-import { bilibiliLivePlaylistConfig } from "./hls-playlist-policy";
-import { twitchHlsPlaylistConfig } from "./twitch-hls-playlist-loader";
-import { HuyaHlsLease, huyaHlsPlaylistConfig, huyaHlsRetryConfig } from "./huya-hls-playlist-loader";
+import { FlvSession } from "./playback/flv-session";
+import { HlsDecodeError, HlsSession } from "./playback/hls-session";
+import { diag, resolveLiveStream } from "./playback/backend";
+import { bufferedAhead, bufferedRanges, bufferedResumePosition } from "./playback/buffer";
+import type { LiveStream, PlaybackPhase, PlaybackStats, PlaybackViewState } from "./playback/types";
 import {
   BILIBILI_BUFFER_WINDOW_MS,
   decideRecoveryLine,
@@ -19,86 +12,9 @@ import {
   shouldPreferStableBilibiliQuality,
 } from "./playback-recovery-policy";
 
-export type PlaybackPhase =
-  | "idle"
-  | "resolving"
-  | "connecting"
-  | "playing"
-  | "replay"
-  | "paused"
-  | "recovering"
-  | "offline"
-  | "error";
-
-export interface PlaybackViewState {
-  phase: PlaybackPhase;
-  headline: string;
-  detail: string;
-  mutedByPolicy: boolean;
-}
-
-export interface PlaybackStats {
-  connecting: boolean;
-  active: boolean;
-  live: boolean;
-  replay: boolean;
-  platform: string;
-  platformLabel: string;
-  sourceUrl: string;
-  roomId: string;
-  anchor: string;
-  title: string;
-  avatarUrl: string;
-  coverUrl: string;
-  qualityLabel: string;
-  selectedQualityValue: number;
-  qualityOptions: StreamQualityOption[];
-  nominalBitrateKbps: number;
-  measuredBitrateKbps: number | null;
-  resolution: string;
-  frameRate: number | null;
-  bufferedSeconds: number | null;
-  droppedFrames: number | null;
-  totalFrames: number | null;
-  lineLabel: string;
-  selectedLineIndex: number;
-  lineOptions: StreamLineOption[];
-  connectionHealth: string;
-}
-
-export interface StreamQualityOption {
-  value: number;
-  label: string;
-}
-
-export interface StreamLineOption {
-  index: number;
-  label: string;
-}
-
-interface LiveStream {
-  iptvSessionId?: number;
-  platform: string;
-  platformLabel: string;
-  sourceUrl: string;
-  roomId: string;
-  title: string;
-  anchor: string;
-  avatarUrl: string;
-  coverUrl: string;
-  isLive: boolean;
-  isReplay: boolean;
-  url: string | null;
-  lineIndex: number;
-  lineCount: number;
-  lineName: string;
-  lineOptions: StreamLineOption[];
-  qualityLabel: string;
-  qualityOptions: StreamQualityOption[];
-  bitrate: number;
-  startPositionSeconds: number;
-  format: string;
-}
+export type {
+  PlaybackPhase, PlaybackStats, PlaybackViewState, StreamLineOption, StreamQualityOption,
+} from "./playback/types";
 
 type StateListener = (state: PlaybackViewState) => void;
 type StatsListener = (stats: PlaybackStats) => void;
@@ -109,27 +25,11 @@ const SOFT_STALL_LIMIT_MS = 12_000;
 const STALL_LIMIT_MS = 30_000;
 const SOFT_RECOVERY_GRACE_MS = 15_000;
 const CONNECT_TIMEOUT_MS = 20_000;
-const BILIBILI_RESUME_BUFFER_SECONDS = 4;
-const BILIBILI_REFILL_TIMEOUT_MS = 12_000;
+const LIVE_FLV_RESUME_BUFFER_SECONDS = 4;
+const LIVE_FLV_REFILL_TIMEOUT_MS = 12_000;
 const OFFLINE_RECHECK_MS = 30_000;
 const STABLE_RESET_MS = 60_000;
-const HUYA_CONTINUATION_PREFETCH_MS = 100_000;
-const HUYA_HANDOFF_OVERLAP_MS = 380;
-const HLS_RECOVERY_WINDOW_MS = 120_000;
-const HLS_INPLACE_RECOVERIES = 4;
 const RECONNECT_DELAYS_MS = [0, 1_000, 2_000, 4_000, 8_000, 15_000] as const;
-
-function diag(message: string): void {
-  void invoke("playback_log", { line: `${new Date().toISOString()} ${message}` }).catch(() => undefined);
-}
-
-function bufferedRanges(video: HTMLVideoElement): string {
-  const parts: string[] = [];
-  for (let i = 0; i < video.buffered.length; i += 1) {
-    parts.push(`${video.buffered.start(i).toFixed(2)}-${video.buffered.end(i).toFixed(2)}`);
-  }
-  return `[${parts.join(",")}]`;
-}
 
 export class PlaybackSupervisor {
   private source = "";
@@ -138,6 +38,7 @@ export class PlaybackSupervisor {
   private lineCursor = 0;
   private requestedQualityValue = 0;
   private connecting = false;
+  private decodeBlocked = false;
   private userPaused = false;
   private mutedByPolicy = false;
   private suppressMediaEventsUntil = 0;
@@ -147,20 +48,15 @@ export class PlaybackSupervisor {
   private softRecoveryAt = 0;
   private reconnectTimer: number | undefined;
   private stableTimer: number | undefined;
-  private continuationPrefetchTimer: number | undefined;
   private readonly watchdogTimer: number;
   private readonly statsTimer: number;
   private currentStream: LiveStream | undefined;
-  private hls: Hls | undefined;
-  private huyaHlsLease: HuyaHlsLease | undefined;
-  private resolvedBitrate = 0;
-  private mpegtsPlayer: ReturnType<typeof mpegts.createPlayer> | undefined;
-  private hlsRecoveries: number[] = [];
+  private session?: HlsSession | FlvSession;
+  private startup?: AbortController;
+
   private lastDiagAt = 0;
   private lastFrameCount: number | undefined;
   private lastStatsAt = performance.now();
-  private measuredBitrateKbps: number | null = null;
-  private bitrateSamples: number[] = [];
   private failuresOnCurrentLine = 0;
   private lastFailureAt = 0;
   private reconnectCount = 0;
@@ -168,8 +64,6 @@ export class PlaybackSupervisor {
   private lastRecoveryReason = "";
   private lastRecoveryAction = "";
   private continuationCount = 0;
-  private continuation: { cancel: () => void } | undefined;
-  private retiringHuyaVideo: { finish: () => void } | undefined;
   private preferStableBilibiliQuality = false;
   private recentBilibiliBufferEvents: number[] = [];
   private lastBilibiliBufferEventAt = 0;
@@ -178,10 +72,9 @@ export class PlaybackSupervisor {
   private bufferRefillTimer: number | undefined;
 
   constructor(
-    private video: HTMLVideoElement,
+    private readonly video: HTMLVideoElement,
     private readonly onState: StateListener,
     private readonly onStats: StatsListener,
-    private readonly onVideoChanged: (video: HTMLVideoElement) => void = () => {},
   ) {
     this.video.autoplay = false;
     this.bindVideo();
@@ -191,6 +84,10 @@ export class PlaybackSupervisor {
     this.watchdogTimer = window.setInterval(this.watchPlayback, 3_000);
     this.statsTimer = window.setInterval(this.collectStats, 1_000);
     this.emitEmptyStats();
+  }
+
+  private get hls(): HlsSession | undefined {
+    return this.session?.kind === "hls" ? this.session : undefined;
   }
 
   private bindVideo(): void {
@@ -224,11 +121,12 @@ export class PlaybackSupervisor {
 
   stop(): void {
     this.generation += 1;
+    this.startup?.abort();
     this.source = "";
+    this.decodeBlocked = false;
     this.connecting = false;
     this.currentStream = undefined;
     this.resetRecoveryHistory();
-    this.resetStatsSample();
     this.clearTimers();
     this.resetMedia();
     this.emit("idle", "等待直播源", "使用右上角的设置按钮粘贴直播间链接");
@@ -254,22 +152,25 @@ export class PlaybackSupervisor {
   }
 
   async setPaused(paused: boolean): Promise<void> {
-    if (!this.source) return;
+    if (this.decodeBlocked || !this.source) return;
     if (paused) {
       if (this.userPaused) return;
       this.userPaused = true;
       this.clearBufferRefill();
-      this.clearContinuationPreparation();
-      this.retiringHuyaVideo?.finish();
       this.video.pause();
       this.emit("paused", "已暂停", "按空格继续播放");
     } else if (this.userPaused || this.video.paused) {
       this.userPaused = false;
       if (this.video.ended && this.currentStream?.platform === "huya" && this.currentStream.isLive) {
-        await this.prepareHuyaContinuation();
+        this.scheduleRecovery("直播媒体时间轴已结束");
       } else {
-        try { await this.video.play(); this.handlePlaying(); }
-        catch (error) { this.scheduleRecovery(errorMessage(error)); }
+        const generation = this.generation;
+        try {
+          await this.video.play();
+          if (generation === this.generation) this.handlePlaying();
+        } catch (error) {
+          if (generation === this.generation) this.scheduleRecovery(errorMessage(error));
+        }
       }
     }
   }
@@ -283,6 +184,7 @@ export class PlaybackSupervisor {
   }
 
   async setMuted(muted: boolean): Promise<void> {
+    const generation = this.generation;
     const wasMutedByPolicy = this.mutedByPolicy;
     this.video.muted = muted;
     this.mutedByPolicy = false;
@@ -293,10 +195,11 @@ export class PlaybackSupervisor {
       if (this.video.src && !this.userPaused && this.bufferRefillTimer === undefined) {
         await this.video.play();
       }
-      if (wasMutedByPolicy && this.currentStream) {
+      if (generation === this.generation && wasMutedByPolicy && this.currentStream) {
         this.emitPlayingState();
       }
     } catch {
+      if (generation !== this.generation) return;
       this.video.muted = true;
       this.mutedByPolicy = true;
       this.emitPlayingState();
@@ -313,40 +216,41 @@ export class PlaybackSupervisor {
     document.removeEventListener("visibilitychange", this.handleVisibilityChange);
   }
 
-  private async connect(
-    generation: number,
-  ): Promise<void> {
+  private async connect(generation: number): Promise<void> {
     if (generation !== this.generation || !this.source || this.connecting) return;
     if (!navigator.onLine) {
       this.handleOffline();
       return;
     }
 
+    // The same source may start a second connection after a network change.
+    this.startup?.abort();
+    const startup = new AbortController();
+    this.startup = startup;
+    const { signal } = startup;
     this.connecting = true;
-    const automaticFallback = platformLabelForSource(this.source) === "Bilibili"
+    const platformLabel = platformLabelForSource(this.source);
+    const automaticFallback = platformLabel === "Bilibili"
       ? 400
-      : platformLabelForSource(this.source) === "虎牙" ? FALLBACK_BITRATE_KBPS : 0;
+      : platformLabel === "虎牙" ? FALLBACK_BITRATE_KBPS : 0;
     const bitrate = this.requestedQualityValue > 0
       ? this.requestedQualityValue
       : this.preferStableBilibiliQuality || this.attempt >= 3
         ? automaticFallback
         : SOURCE_QUALITY_BITRATE_KBPS;
-    const platformLabel = platformLabelForSource(this.source);
-    // Huya live playback uses FLV with warm continuation. Keep renewable HLS
-    // out of the default path until sustained native playback is validated.
+    // Huya live FLV renews connections inside one continuous media timeline.
+    // Keep renewable HLS out of the default path until native long-play validation.
     this.emit("resolving", "正在取得直播信号", `${platformLabel} · H.264 · 最高可用画质`);
 
     try {
-      const stream = await invoke<LiveStream>(
-        "resolve_live_stream",
-        { source: this.source, lineIndex: this.lineCursor, bitrate },
-      );
-      if (generation !== this.generation) return;
+      const stream = await resolveLiveStream(this.source, this.lineCursor, bitrate);
+      if (signal.aborted) return;
       this.currentStream = stream;
-      this.resolvedBitrate = bitrate;
       this.collectStats();
+      if (signal.aborted) return;
 
-      if (!stream.url) {
+      const url = stream.url;
+      if (!url) {
         this.connecting = false;
         this.emit(
           "offline",
@@ -373,433 +277,98 @@ export class PlaybackSupervisor {
             ? `${stream.anchor || stream.platformLabel} · 录像回放`
             : `${stream.anchor || stream.platformLabel} · 线路 ${stream.lineIndex + 1}`),
       );
-      await this.playUrl(stream.url, stream.isReplay ? stream.startPositionSeconds : 0);
-      if (generation !== this.generation) return;
+      if (signal.aborted) return;
+      // HLS can fail asynchronously at any point up to the first play.
+      await new Promise<void>((resolve, reject) => {
+        this.playUrl(stream, url, bitrate, signal, reject).then(resolve, reject);
+      });
+      if (signal.aborted) return;
       this.connecting = false;
       this.handlePlaying();
     } catch (error) {
-      if (generation !== this.generation) return;
+      if (signal.aborted) return;
       this.connecting = false;
-      if (isUnsupportedMedia(error)) {
+      const failure = this.hls ? this.hls.startupError(error) : error;
+      if (failure instanceof HlsDecodeError) {
+        this.decodeBlocked = true;
+        this.resetMedia();
+        this.emit("error", "当前直播流无法解码", `${failure.message} · 请切换画质或直播源`);
+        this.collectStats();
+        return;
+      }
+      if (this.hls) this.destroyPlayers();
+      if (isUnsupportedMedia(failure)) {
         this.emit("error", "当前系统不支持直播解码", "此系统不支持所需的 MSE / H.264 播放能力");
         return;
       }
-      this.scheduleRecovery(errorMessage(error));
+      this.scheduleRecovery(errorMessage(failure));
+    } finally {
+      startup.abort();
+      if (this.startup === startup) this.startup = undefined;
     }
   }
 
-  private async playUrl(url: string, startPositionSeconds: number): Promise<void> {
-    this.suppressMediaEventsUntil = Date.now() + 500;
-    this.destroyPlayers();
-    this.video.pause();
-    this.video.loop = false;
-    this.video.removeAttribute("src");
-    this.video.load();
-    this.lastMediaTime = 0;
-    this.lastAdvanceAt = Date.now();
-    this.lastFrameAdvanceAt = Date.now();
-    this.softRecoveryAt = 0;
-    this.resetStatsSample();
+  private async playUrl(
+    stream: LiveStream, url: string, bitrate: number, signal: AbortSignal,
+    onStartupFailure: (error: Error) => void,
+  ): Promise<void> {
+    this.resetMedia(500);
+    const startPositionSeconds = stream.isReplay ? stream.startPositionSeconds : 0;
+    const wait = (task: Promise<void>) => withTimeout(task, CONNECT_TIMEOUT_MS, signal);
 
     try {
-      if (this.currentStream?.format === "flv") {
-        await withTimeout(this.attachMpegts(url), CONNECT_TIMEOUT_MS);
-      } else if (Hls.isSupported()) {
-        await withTimeout(this.attachHls(url), CONNECT_TIMEOUT_MS);
-      } else if (this.currentStream?.platform === "iptv") {
+      if (stream.format === "flv") {
+        this.session = new FlvSession(this.video, {
+          onContinuation: () => {
+            this.continuationCount += 1;
+            this.lastRecoveryAction = "流级续接";
+            this.collectStats();
+          },
+          onFailure: reason => {
+            if (!this.connecting) this.scheduleRecovery(reason);
+          },
+        });
+        await wait(this.session.attach(stream, url, bitrate));
+      } else if (HlsSession.isSupported()) {
+        this.session = new HlsSession(this.video, {
+          onStartupFailure,
+          isConnecting: () => this.connecting,
+          onWaiting: this.handleWaiting,
+          onRepair: reason => {
+            this.lastRecoveryReason = compactReason(reason);
+            this.lastRecoveryAction = "原地修复播放器";
+            this.suppressMediaEventsUntil = Date.now() + 1_000;
+          },
+          onFailure: reason => this.scheduleRecovery(reason),
+        });
+        await wait(this.session.attach(stream, url, bitrate, CONNECT_TIMEOUT_MS));
+      } else if (stream.platform === "iptv") {
         throw new DOMException("IPTV requires MSE HLS support", "NotSupportedError");
       } else {
         this.video.src = url;
         this.video.load();
       }
+      if (signal.aborted) return;
       if (startPositionSeconds > 0) {
-        await withTimeout(waitForMediaMetadata(this.video), CONNECT_TIMEOUT_MS);
+        await wait(waitForMediaMetadata(this.video, signal));
+        if (signal.aborted) return;
         const maximum = Number.isFinite(this.video.duration)
           ? Math.max(0, this.video.duration - 0.5)
           : startPositionSeconds;
         this.video.currentTime = Math.min(startPositionSeconds, maximum);
       }
-      if (!this.userPaused) await withTimeout(this.video.play(), CONNECT_TIMEOUT_MS);
+      if (!this.userPaused) await wait(this.video.play());
     } catch (error) {
-      if (this.userPaused) return;
+      if (signal.aborted || this.userPaused) return;
       if (!isAutoplayBlocked(error)) throw error;
       this.video.muted = true;
       this.mutedByPolicy = true;
-      if (!this.userPaused) await withTimeout(this.video.play(), CONNECT_TIMEOUT_MS);
-    }
-  }
-
-  private attachHls(url: string): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      const isHuyaLiveHls = this.currentStream?.platform === "huya"
-        && this.currentStream.isLive && this.currentStream.format === "hls";
-      const lease = isHuyaLiveHls
-        ? new HuyaHlsLease(
-            this.currentStream!.sourceUrl,
-            this.currentStream!.lineName,
-            this.resolvedBitrate,
-            url,
-          )
-        : undefined;
-      this.huyaHlsLease = lease;
-      const config: Partial<HlsConfig> = {
-        enableWorker: true,
-        lowLatencyMode: false,
-        liveDurationInfinity: Boolean(this.currentStream?.isLive),
-        maxBufferLength: 12,
-        maxMaxBufferLength: 24,
-        backBufferLength: 2,
-        liveSyncDurationCount: 3,
-        liveMaxLatencyDurationCount: isHuyaLiveHls ? 7 : 8,
-        maxLiveSyncPlaybackRate: 1.08,
-        ...(this.currentStream?.platform === "bilibili" && this.currentStream.isLive
-          ? bilibiliLivePlaylistConfig() : {}),
-        ...(this.currentStream?.platform === "twitch" && this.currentStream.isLive
-          ? { ...twitchHlsPlaylistConfig(), ...huyaHlsRetryConfig() } : {}),
-        ...(lease ? { ...huyaHlsPlaylistConfig(lease), ...huyaHlsRetryConfig() } : {}),
-      };
-      const hls = this.currentStream?.iptvSessionId
-        ? createIptvHls(config, this.currentStream.iptvSessionId) : new Hls(config);
-      this.hls = hls;
-      this.hlsRecoveries = [];
-      let settled = false;
-      let lastStartupError = "";
-      let startupTimer: number | undefined;
-      const iptvStartup = this.currentStream?.platform === "iptv";
-      const cleanupStartup = (): void => {
-        window.clearTimeout(startupTimer);
-        this.video.removeEventListener("loadeddata", initialMediaReady);
-        this.video.removeEventListener("canplay", initialMediaReady);
-      };
-      const initialMediaReady = (): void => {
-        if (settled || this.hls !== hls) return;
-        settled = true;
-        cleanupStartup();
-        resolve();
-      };
-      if (iptvStartup) {
-        this.video.addEventListener("loadeddata", initialMediaReady, { once: true });
-        this.video.addEventListener("canplay", initialMediaReady, { once: true });
-        startupTimer = window.setTimeout(() => {
-          if (settled || this.hls !== hls) return;
-          settled = true;
-          cleanupStartup();
-          reject(new Error(lastStartupError || "IPTV 未能取得可解码的媒体分片，请换线或选择其他频道"));
-        }, CONNECT_TIMEOUT_MS - 100);
-      }
-      hls.on(Hls.Events.DESTROYING, cleanupStartup);
-
-      const rejectInitialLoad = (data: ErrorData): void => {
-        if (settled || this.hls !== hls) return;
-        lastStartupError = iptvStartup ? data.error?.message || hlsErrorMessage(data) : hlsErrorMessage(data);
-        if (!data.fatal) return;
-        settled = true;
-        cleanupStartup();
-        reject(new Error(lastStartupError));
-      };
-
-      hls.on(Hls.Events.MEDIA_ATTACHED, () => {
-        if (this.hls === hls) hls.loadSource(url);
-      });
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (iptvStartup || settled || this.hls !== hls) return;
-        initialMediaReady();
-      });
-      if (iptvStartup) {
-        hls.on(Hls.Events.BUFFER_APPENDED, () => {
-          if (settled || this.hls !== hls) return;
-          // A progressive live fragment can begin far beyond media time zero.
-          // HLS normally seeks after a whole fragment is buffered, which is too
-          // late on slow sources. Start in the usable appended range instead.
-          const position = bufferedResumePosition(this.video, 0.5);
-          if (position === null) return;
-          if (position > this.video.currentTime) this.video.currentTime = position;
-          initialMediaReady();
-        });
-        hls.on(Hls.Events.FRAG_BUFFERED, () => {
-          if (settled || this.hls !== hls) return;
-          initialMediaReady();
-        });
-      }
-      hls.on(Hls.Events.FRAG_LOADED, (_event, data) => this.handleHlsFragment(hls, data));
-      hls.on(Hls.Events.FRAG_CHANGED, (_event, data) => {
-        diag(`frag-changed sn=${data.frag.sn} cc=${data.frag.cc} start=${data.frag.start.toFixed(2)} dur=${data.frag.duration.toFixed(2)}`);
-      });
-      hls.on(Hls.Events.LEVEL_UPDATED, (_event, data) => {
-        const d = data.details;
-        diag(`level sn=${d.startSN}-${d.endSN} frags=${d.fragments.length} target=${d.targetduration} live=${d.live} disc=${d.fragments.some((f) => f.cc !== d.fragments[0].cc)}`);
-      });
-      hls.on(Hls.Events.ERROR, (_event, data) => {
-        rejectInitialLoad(data);
-        this.handleHlsError(hls, data);
-      });
-      hls.attachMedia(this.video);
-    });
-  }
-
-  private attachMpegts(url: string): Promise<void> {
-    if (!mpegts.isSupported()) {
-      return Promise.reject(new DOMException("MSE FLV is not supported", "NotSupportedError"));
-    }
-
-    return new Promise<void>((resolve, reject) => {
-      const player = createFlvPlayer(this.currentStream, url);
-      this.mpegtsPlayer = player;
-      this.bindMpegtsEvents(player, resolve, reject);
-      player.attachMediaElement(this.video);
-      player.load();
-    });
-  }
-
-  private bindMpegtsEvents(
-    player: ReturnType<typeof mpegts.createPlayer>,
-    resolve: () => void,
-    reject: (error: Error) => void,
-    settled = false,
-  ): void {
-    player.on(mpegts.Events.MEDIA_INFO, () => {
-      if (settled || this.mpegtsPlayer !== player) return;
-      settled = true;
-      resolve();
-    });
-    player.on(mpegts.Events.STATISTICS_INFO, (statistics: unknown) => {
-      if (this.mpegtsPlayer !== player || !isRecord(statistics)) return;
-      const speed = statistics.speed;
-      if (typeof speed === "number" && Number.isFinite(speed) && speed > 0) {
-        this.measuredBitrateKbps = speed * 8;
-      }
-    });
-    player.on(mpegts.Events.LOADING_COMPLETE, () => {
-      if (this.mpegtsPlayer !== player) return;
-      this.handleMpegtsLoadingComplete();
-    });
-    player.on(
-      mpegts.Events.ERROR,
-      (errorType: unknown, errorDetail: unknown, errorInfo: unknown) => {
-        if (this.mpegtsPlayer !== player) return;
-        const message = mpegtsErrorMessage(errorType, errorDetail, errorInfo);
-        if (!settled) {
-          settled = true;
-          reject(new Error(message));
-          return;
-        }
-        if (!this.connecting) this.scheduleRecovery(message);
-      },
-    );
-  }
-
-  private handleHlsFragment(hls: Hls, data: FragLoadedData): void {
-    if (this.hls !== hls || data.frag.sn === "initSegment") return;
-    const loadedBytes = data.frag.stats.loaded;
-    const durationSeconds = data.frag.duration;
-    if (loadedBytes <= 0 || !Number.isFinite(durationSeconds) || durationSeconds <= 0) return;
-
-    const sample = loadedBytes * 8 / durationSeconds / 1_000;
-    if (!Number.isFinite(sample) || sample <= 0) return;
-    this.bitrateSamples.push(sample);
-    if (this.bitrateSamples.length > 3) this.bitrateSamples.shift();
-    this.measuredBitrateKbps =
-      this.bitrateSamples.reduce((sum, value) => sum + value, 0) / this.bitrateSamples.length;
-  }
-
-  private handleHlsError(hls: Hls, data: ErrorData): void {
-    if (this.hls !== hls) return;
-    diag(`hls-error fatal=${data.fatal} ${data.type}/${data.details} code=${data.response?.code ?? ""}`
-      + ` sn=${(data as { frag?: { sn?: unknown } }).frag?.sn ?? ""} t=${this.video.currentTime.toFixed(2)}`
-      + ` buf=${bufferedRanges(this.video)} reason=${data.reason ?? data.error?.message ?? ""}`);
-    if (data.details === ErrorDetails.BUFFER_STALLED_ERROR) this.handleWaiting();
-    if (!data.fatal || this.connecting) return;
-
-    // A fatal Hls.js error does not mean the MediaSource is unusable. Repair the
-    // existing session first (fresh lease + restart loading, or decoder reset);
-    // rebuilding <video>/MediaSource is the last resort after repeated failures
-    // inside a short window.
-    const now = Date.now();
-    this.hlsRecoveries = this.hlsRecoveries.filter((at) => now - at < HLS_RECOVERY_WINDOW_MS);
-    if (this.hlsRecoveries.length < HLS_INPLACE_RECOVERIES) {
-      const step = this.hlsRecoveries.length;
-      this.hlsRecoveries.push(now);
-      this.lastRecoveryReason = compactReason(hlsErrorMessage(data));
-      this.lastRecoveryAction = "原地修复播放器";
-      this.suppressMediaEventsUntil = now + 1_000;
-      if (data.type === ErrorTypes.MEDIA_ERROR || data.type === ErrorTypes.MUX_ERROR) {
-        if (step > 0) hls.swapAudioCodec();
-        hls.recoverMediaError();
-      } else {
-        void (this.huyaHlsLease?.currentUrl(true) ?? Promise.resolve())
-          .catch(() => undefined)
-          .then(() => {
-            if (this.hls === hls) hls.startLoad(-1);
-          });
-      }
-      void this.video.play().catch(() => undefined);
-      return;
-    }
-
-    this.scheduleRecovery(hlsErrorMessage(data));
-  }
-
-  private scheduleHuyaContinuationPrefetch(): void {
-    const stream = this.currentStream;
-    if (this.continuationPrefetchTimer !== undefined || this.continuation
-      || stream?.platform !== "huya" || !stream.isLive || stream.format !== "flv") return;
-    this.continuationPrefetchTimer = window.setTimeout(() => {
-      this.continuationPrefetchTimer = undefined;
-      if (!this.userPaused) void this.prepareHuyaContinuation();
-    }, HUYA_CONTINUATION_PREFETCH_MS);
-  }
-
-  private handleMpegtsLoadingComplete(): void {
-    if (this.currentStream?.platform !== "huya" || !this.currentStream.isLive
-      || this.connecting || this.userPaused) return;
-    // EOF may arrive before the warm-up timer. Keep the last frame and remaining
-    // buffer while preparing the replacement instead of clearing the video src.
-    void this.prepareHuyaContinuation();
-  }
-
-  private async prepareHuyaContinuation(): Promise<void> {
-    if (this.continuation || this.userPaused || !this.currentStream) return;
-    window.clearTimeout(this.continuationPrefetchTimer);
-    this.continuationPrefetchTimer = undefined;
-    const generation = this.generation;
-    const oldVideo = this.video;
-    const oldPlayer = this.mpegtsPlayer;
-    let cancelled = false;
-    let nextVideo: HTMLVideoElement | undefined;
-    let nextPlayer: ReturnType<typeof mpegts.createPlayer> | undefined;
-    let cancelReady = () => {};
-    const pending = { cancel: () => {
-      cancelled = true;
-      cancelReady();
-      nextVideo?.pause();
-      nextPlayer?.destroy();
-      nextVideo?.remove();
-    } };
-    this.continuation = pending;
-    try {
-      const stream = await invoke<LiveStream>("resolve_live_stream", {
-        source: this.source,
-        lineIndex: this.currentStream.lineIndex,
-        bitrate: this.requestedQualityValue || (this.attempt >= 3 ? FALLBACK_BITRATE_KBPS : 0),
-      });
-      if (cancelled || generation !== this.generation) return;
-      if (!stream.url || !stream.isLive || stream.format !== "flv") {
-        // The room may have ended its broadcast or entered replay during warm-up.
-        this.continuation = undefined;
-        await this.connect(generation);
-        return;
-      }
-      const replacement = oldVideo.cloneNode(false) as HTMLVideoElement;
-      nextVideo = replacement;
-      replacement.removeAttribute("id");
-      replacement.removeAttribute("src");
-      replacement.classList.add("live-video", "live-video-preparing");
-      replacement.autoplay = false;
-      replacement.muted = true;
-      replacement.volume = oldVideo.volume;
-      oldVideo.after(replacement);
-      const player = createFlvPlayer(stream, stream.url);
-      nextPlayer = player;
-      await new Promise<void>((resolve, reject) => {
-        let frameReady = false;
-        let frameCallback: number | undefined;
-        let finished = false;
-        const cleanup = () => {
-          window.clearInterval(poll);
-          window.clearTimeout(timeout);
-          replacement.removeEventListener("playing", playing);
-          replacement.removeEventListener("error", failed);
-          player.off(mpegts.Events.ERROR, failed);
-          if (frameCallback !== undefined) replacement.cancelVideoFrameCallback(frameCallback);
-        };
-        const finish = (error?: Error) => {
-          if (finished) return;
-          finished = true;
-          cleanup();
-          if (error) reject(error); else resolve();
-        };
-        const check = () => {
-          if (frameReady && !replacement.paused && (bufferedAhead(replacement) ?? 0) >= 1) finish();
-        };
-        const playing = () => {
-          if (!replacement.requestVideoFrameCallback) frameReady = true;
-          check();
-        };
-        const failed = () => finish(new Error("虎牙下一条连接未能准备好"));
-        const poll = window.setInterval(check, 100);
-        const timeout = window.setTimeout(failed, CONNECT_TIMEOUT_MS);
-        cancelReady = () => finish(new Error("续接已取消"));
-        replacement.addEventListener("playing", playing);
-        replacement.addEventListener("error", failed);
-        player.on(mpegts.Events.ERROR, failed);
-        if (replacement.requestVideoFrameCallback) {
-          frameCallback = replacement.requestVideoFrameCallback(() => { frameReady = true; check(); });
-        }
-        player.attachMediaElement(replacement);
-        player.load();
-        void replacement.play().catch(failed);
-      });
-      if (cancelled || generation !== this.generation || this.userPaused) return;
-      // Commit only after a decoded frame and a playable reserve exist. Never
-      // unload the active element to prepare its replacement.
-      // Changing the id must not strip positioning from the old foreground
-      // video. This matters for the very first handoff (whose original node
-      // was previously styled by #live-video alone).
-      oldVideo.classList.add("live-video");
-      this.unbindVideo();
-      const oldMuted = oldVideo.muted;
-      replacement.id = oldVideo.id;
-      oldVideo.removeAttribute("id");
-      replacement.muted = oldMuted;
-      replacement.volume = oldVideo.volume;
-      replacement.classList.add("live-video-handoff");
-      // The replacement has decoded video, but WebKit may not yet have
-      // composited its newly visible layer. Crossfade over the still-playing
-      // foreground rather than tearing its layer down in the same task.
-      replacement.classList.remove("live-video-preparing");
-      this.video = replacement;
-      this.mpegtsPlayer = player;
-      this.currentStream = stream;
-      this.bindVideo();
-      this.onVideoChanged(replacement);
-      this.bindMpegtsEvents(player, () => {}, () => {}, true);
-      // Both video streams have audio. Let only the new foreground be audible.
-      oldVideo.muted = true;
-      const finishHandoff = () => {
-        window.clearTimeout(retirementTimer);
-        if (this.retiringHuyaVideo?.finish === finishHandoff) {
-          this.retiringHuyaVideo = undefined;
-        }
-        oldVideo.pause();
-        try { oldPlayer?.destroy(); } catch { /* Old decoder may already be closed. */ }
-        oldVideo.remove();
-        replacement.classList.remove("live-video-handoff");
-      };
-      const retirementTimer = window.setTimeout(finishHandoff, HUYA_HANDOFF_OVERLAP_MS);
-      this.retiringHuyaVideo = { finish: finishHandoff };
-      nextVideo = undefined;
-      nextPlayer = undefined;
-      this.continuation = undefined;
-      this.continuationCount += 1;
-      this.lastRecoveryAction = "预加载续接";
-      this.lastRecoveryReason = "虎牙有限时长连接轮换";
-      this.resetStatsSample();
-      this.handlePlaying();
-    } catch {
-      if (cancelled || generation !== this.generation) return;
-      // A failed warm-up must not interrupt the healthy foreground connection.
-      // Retry while it still has frames; normal failure recovery remains intact.
-      pending.cancel();
-      this.continuation = undefined;
-      this.continuationPrefetchTimer = window.setTimeout(() => {
-        this.continuationPrefetchTimer = undefined;
-        if (!this.userPaused) void this.prepareHuyaContinuation();
-      }, 5_000);
+      if (!this.userPaused) await wait(this.video.play());
     }
   }
 
   private readonly handlePlaying = (): void => {
-    if (!this.source || this.userPaused) return;
+    if (this.decodeBlocked || !this.source || this.userPaused) return;
     if (this.bufferRefillTimer !== undefined) {
       this.video.pause();
       return;
@@ -813,7 +382,6 @@ export class PlaybackSupervisor {
     this.stableTimer = window.setTimeout(() => {
       this.attempt = 0;
     }, STABLE_RESET_MS);
-    this.scheduleHuyaContinuationPrefetch();
     this.emitPlayingState();
     this.collectStats();
   };
@@ -847,16 +415,17 @@ export class PlaybackSupervisor {
   };
 
   private readonly handleWaiting = (): void => {
-    if (this.connecting || this.userPaused || this.bufferRefillTimer !== undefined
+    if (this.decodeBlocked || this.connecting || this.userPaused || this.bufferRefillTimer !== undefined
       || Date.now() < this.suppressMediaEventsUntil) return;
     const stream = this.currentStream;
     const ahead = bufferedAhead(this.video);
     // A network stalled event does not mean playback has exhausted its buffer.
     if (ahead !== null && ahead > 0.5) return;
     this.recordBilibiliUnderflow();
-    if (stream?.platform === "bilibili" && stream.isLive && stream.format === "flv"
-      && ahead !== null) {
-      this.refillBilibiliBuffer();
+    diag(`waiting platform=${stream?.platform} t=${this.video.currentTime.toFixed(2)} buf=${bufferedRanges(this.video)}`);
+    if ((stream?.platform === "bilibili" || stream?.platform === "huya")
+      && stream.isLive && stream.format === "flv" && ahead !== null) {
+      this.refillLiveFlvBuffer();
       return;
     }
     this.emit(
@@ -866,9 +435,10 @@ export class PlaybackSupervisor {
     );
   };
 
-  private refillBilibiliBuffer(): void {
+  private refillLiveFlvBuffer(): void {
     const generation = this.generation;
     const started = Date.now();
+    diag(`refill-start platform=${this.currentStream?.platform} t=${this.video.currentTime.toFixed(2)}`);
     // Pause consumption only; lazyLoad:false keeps the FLV download and MSE
     // appends running so short CDN gaps do not cause repeated tiny restarts.
     this.video.pause();
@@ -878,10 +448,10 @@ export class PlaybackSupervisor {
         this.clearBufferRefill();
         return;
       }
-      const expired = Date.now() - started >= BILIBILI_REFILL_TIMEOUT_MS;
+      const expired = Date.now() - started >= LIVE_FLV_REFILL_TIMEOUT_MS;
       const resumeAt = bufferedResumePosition(
         this.video,
-        expired ? 0.51 : BILIBILI_RESUME_BUFFER_SECONDS,
+        expired ? 0.51 : LIVE_FLV_RESUME_BUFFER_SECONDS,
       );
       if (resumeAt === null && !expired) return;
       this.clearBufferRefill();
@@ -894,6 +464,7 @@ export class PlaybackSupervisor {
       if (resumeAt > this.video.currentTime) {
         this.video.currentTime = resumeAt;
       }
+      diag(`refill-resume platform=${this.currentStream?.platform} expired=${expired} buf=${bufferedRanges(this.video)}`);
       this.lastAdvanceAt = Date.now();
       this.lastFrameAdvanceAt = Date.now();
       this.softRecoveryAt = 0;
@@ -940,14 +511,14 @@ export class PlaybackSupervisor {
       return;
     }
     if (this.currentStream?.platform === "huya" && this.currentStream.isLive && this.video.ended) {
-      void this.prepareHuyaContinuation();
+      this.scheduleRecovery("直播媒体时间轴已结束");
       return;
     }
     this.scheduleRecovery(mediaErrorMessage(this.video.error));
   };
 
   private readonly watchPlayback = (): void => {
-    if (!this.source || !this.currentStream?.url || this.connecting || this.userPaused
+    if (this.decodeBlocked || !this.source || !this.currentStream?.url || this.connecting || this.userPaused
       || this.bufferRefillTimer !== undefined) return;
     this.handleProgress();
     const now = Date.now();
@@ -1006,7 +577,7 @@ export class PlaybackSupervisor {
       if (ranges.length === 0) return false;
       const liveEdge = ranges.end(ranges.length - 1);
       const reserve = this.currentStream.platform === "bilibili"
-        ? BILIBILI_RESUME_BUFFER_SECONDS : 0.8;
+        ? LIVE_FLV_RESUME_BUFFER_SECONDS : 0.8;
       const rangeStart = ranges.start(ranges.length - 1);
       if (liveEdge - rangeStart <= 0.5) return false;
       const target = Math.max(rangeStart + 0.05, liveEdge - reserve);
@@ -1022,7 +593,7 @@ export class PlaybackSupervisor {
   }
 
   private scheduleRecovery(reason: string): void {
-    if (!this.source || this.userPaused || this.reconnectTimer !== undefined) return;
+    if (this.decodeBlocked || !this.source || this.userPaused || this.reconnectTimer !== undefined) return;
     this.clearBufferRefill();
     if (normalizeLiveSource(this.source).ok && this.source.startsWith("iptv:") && this.attempt >= 6) {
       this.destroyPlayers();
@@ -1033,8 +604,6 @@ export class PlaybackSupervisor {
       this.handleOffline();
       return;
     }
-
-    this.clearContinuationPreparation();
 
     const now = Date.now();
     const decision = decideRecoveryLine(
@@ -1074,14 +643,18 @@ export class PlaybackSupervisor {
   }
 
   private readonly handleOnline = (): void => {
-    if (!this.source) return;
+    if (this.decodeBlocked || !this.source) return;
     window.clearTimeout(this.reconnectTimer);
     this.reconnectTimer = undefined;
     void this.connect(this.generation);
   };
 
   private readonly handleOffline = (): void => {
-    if (!this.source) return;
+    if (this.decodeBlocked || !this.source) return;
+    if (this.startup) {
+      this.startup.abort();
+      this.destroyPlayers();
+    }
     this.clearBufferRefill();
     this.connecting = false;
     window.clearTimeout(this.reconnectTimer);
@@ -1171,7 +744,7 @@ export class PlaybackSupervisor {
       selectedQualityValue: this.requestedQualityValue,
       qualityOptions: stream.qualityOptions,
       nominalBitrateKbps: stream.bitrate,
-      measuredBitrateKbps: playing ? this.measuredBitrateKbps : null,
+      measuredBitrateKbps: playing ? this.session?.measuredBitrateKbps ?? null : null,
       resolution: playing && width > 0 && height > 0 ? `${width} × ${height}` : "",
       frameRate: playing ? frameRate : null,
       bufferedSeconds: currentBuffer,
@@ -1226,11 +799,12 @@ export class PlaybackSupervisor {
   }
 
   private connectionHealthLabel(): string {
+    if (this.decodeBlocked) return "直播流解码失败";
     if (this.currentStream?.platform === "huya"
       && this.currentStream.isLive && this.currentStream.format === "hls") {
       return [
         "HLS 持续会话",
-        `签名续租 ${this.huyaHlsLease?.renewals ?? 0} 次`,
+        `签名续租 ${this.hls?.renewals ?? 0} 次`,
         `故障重连 ${this.reconnectCount} 次`,
         `换线 ${this.lineSwitchCount} 次`,
       ].join(" · ");
@@ -1247,11 +821,11 @@ export class PlaybackSupervisor {
       return "稳定 · 未发生重连或换线";
     }
     if (this.reconnectCount === 0) {
-      return `稳定 · 同线路续接 ${this.continuationCount} 次 · 换线 0 次`;
+      return `稳定 · 流级续接 ${this.continuationCount} 次 · 换线 0 次`;
     }
     return [
       this.lastRecoveryAction,
-      this.continuationCount > 0 ? `同线路续接 ${this.continuationCount} 次` : "",
+      this.continuationCount > 0 ? `流级续接 ${this.continuationCount} 次` : "",
       `重连 ${this.reconnectCount} 次`,
       `换线 ${this.lineSwitchCount} 次`,
       this.lastRecoveryReason,
@@ -1266,8 +840,6 @@ export class PlaybackSupervisor {
     this.continuationCount = 0;
     this.lastRecoveryReason = "";
     this.lastRecoveryAction = "";
-    this.continuation?.cancel();
-    this.continuation = undefined;
     this.preferStableBilibiliQuality = false;
     this.recentBilibiliBufferEvents = [];
     this.lastBilibiliBufferEventAt = 0;
@@ -1299,23 +871,17 @@ export class PlaybackSupervisor {
     }, 0);
   }
 
-  private clearContinuationPreparation(): void {
-    window.clearTimeout(this.continuationPrefetchTimer);
-    this.continuationPrefetchTimer = undefined;
-    this.continuation?.cancel();
-    this.continuation = undefined;
-  }
-
   private restartCurrentSource(): void {
     if (!this.source) return;
     this.generation += 1;
+    this.startup?.abort();
     this.attempt = 0;
+    this.decodeBlocked = false;
     this.connecting = false;
     this.userPaused = false;
     this.mutedByPolicy = false;
     this.currentStream = undefined;
     this.resetRecoveryHistory();
-    this.resetStatsSample();
     this.clearTimers();
     this.resetMedia();
     void this.connect(this.generation);
@@ -1327,12 +893,10 @@ export class PlaybackSupervisor {
     this.lastStatsAt = performance.now();
     this.lastFrameAdvanceAt = Date.now();
     this.softRecoveryAt = 0;
-    this.measuredBitrateKbps = null;
-    this.bitrateSamples = [];
   }
 
-  private resetMedia(): void {
-    this.suppressMediaEventsUntil = Date.now() + 1_000;
+  private resetMedia(suppressMs = 1_000): void {
+    this.suppressMediaEventsUntil = Date.now() + suppressMs;
     this.destroyPlayers();
     this.video.pause();
     this.video.loop = false;
@@ -1343,36 +907,16 @@ export class PlaybackSupervisor {
     this.resetStatsSample();
   }
 
-  private destroyHls(): void {
-    this.huyaHlsLease?.close();
-    this.huyaHlsLease = undefined;
-    const hls = this.hls;
-    this.hls = undefined;
-    this.hlsRecoveries = [];
-    hls?.destroy();
-  }
-
   private destroyPlayers(): void {
-    this.clearContinuationPreparation();
-    this.retiringHuyaVideo?.finish();
     this.clearBufferRefill();
-    this.destroyHls();
-    const player = this.mpegtsPlayer;
-    this.mpegtsPlayer = undefined;
-    if (!player) return;
-    try {
-      player.unload();
-      player.detachMediaElement();
-      player.destroy();
-    } catch {
-      // The media element can already be detached after a WebKit failure.
-    }
+    const session = this.session;
+    this.session = undefined;
+    session?.destroy();
   }
 
   private clearTimers(): void {
     window.clearTimeout(this.reconnectTimer);
     window.clearTimeout(this.stableTimer);
-    this.clearContinuationPreparation();
     this.reconnectTimer = undefined;
     this.stableTimer = undefined;
   }
@@ -1385,46 +929,6 @@ export class PlaybackSupervisor {
   ): void {
     this.onState({ phase, headline, detail, mutedByPolicy });
   }
-}
-
-function waitForMediaMetadata(video: HTMLVideoElement): Promise<void> {
-  if (video.readyState >= HTMLMediaElement.HAVE_METADATA) return Promise.resolve();
-
-  return new Promise<void>((resolve, reject) => {
-    const cleanup = (): void => {
-      video.removeEventListener("loadedmetadata", handleLoaded);
-      video.removeEventListener("error", handleError);
-    };
-    const handleLoaded = (): void => {
-      cleanup();
-      resolve();
-    };
-    const handleError = (): void => {
-      cleanup();
-      reject(new Error(mediaErrorMessage(video.error)));
-    };
-    video.addEventListener("loadedmetadata", handleLoaded, { once: true });
-    video.addEventListener("error", handleError, { once: true });
-  });
-}
-
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timeout = window.setTimeout(
-      () => reject(new Error("建立播放连接超时")),
-      timeoutMs,
-    );
-    promise.then(
-      (value) => {
-        window.clearTimeout(timeout);
-        resolve(value);
-      },
-      (error: unknown) => {
-        window.clearTimeout(timeout);
-        reject(error);
-      },
-    );
-  });
 }
 
 function isAutoplayBlocked(error: unknown): boolean {
@@ -1456,122 +960,7 @@ function bilibiliQn(qualityLabel: string): number {
   return match ? Number(match[1]) : 0;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function mpegtsErrorMessage(
-  errorType: unknown,
-  errorDetail: unknown,
-  errorInfo: unknown,
-): string {
-  const headline =
-    errorType === mpegts.ErrorTypes.NETWORK_ERROR
-      ? "直播数据连接中断"
-      : errorType === mpegts.ErrorTypes.MEDIA_ERROR
-        ? "直播画面解码中断"
-        : "FLV 播放连接中断";
-  const detail = typeof errorDetail === "string" ? errorDetail : "";
-  const info = isRecord(errorInfo) && typeof errorInfo.msg === "string" ? errorInfo.msg : "";
-  const diagnostic = [detail, info].filter(Boolean).join(" · ");
-  return diagnostic ? `${headline}（${diagnostic}）` : headline;
-}
-
-function mediaErrorMessage(error: MediaError | null): string {
-  if (!error) return "播放连接已中断";
-  switch (error.code) {
-    case MediaError.MEDIA_ERR_ABORTED:
-      return "播放请求被中断";
-    case MediaError.MEDIA_ERR_NETWORK:
-      return "直播数据连接中断";
-    case MediaError.MEDIA_ERR_DECODE:
-      return "当前画面解码失败";
-    case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
-      return "当前直播地址无法播放";
-    default:
-      return "播放连接已中断";
-  }
-}
-
-function hlsErrorMessage(error: ErrorData): string {
-  const status = error.response?.code ? ` · HTTP ${error.response.code}` : "";
-  const diagnostic = `（${error.details}${status}）`;
-  switch (error.type) {
-    case ErrorTypes.NETWORK_ERROR:
-      return `直播分片连接中断${diagnostic}`;
-    case ErrorTypes.MEDIA_ERROR:
-      return `直播画面解码中断${diagnostic}`;
-    case ErrorTypes.MUX_ERROR:
-      return `直播分片格式异常${diagnostic}`;
-    default:
-      return error.reason?.trim() || error.error?.message || `HLS 播放连接中断${diagnostic}`;
-  }
-}
-
 function compactReason(reason: string): string {
   const cleaned = reason.replace(/^Error:\s*/i, "").trim();
   return cleaned.length > 46 ? `${cleaned.slice(0, 46)}…` : cleaned;
-}
-
-function bufferedAhead(video: HTMLVideoElement): number | null {
-  const currentTime = video.currentTime;
-  for (let index = 0; index < video.buffered.length; index += 1) {
-    const start = video.buffered.start(index);
-    const end = video.buffered.end(index);
-    if (currentTime >= start - 0.05 && currentTime <= end + 0.05) {
-      return Math.max(0, end - currentTime);
-    }
-  }
-  return video.readyState > HTMLMediaElement.HAVE_NOTHING ? 0 : null;
-}
-
-function bufferedResumePosition(video: HTMLVideoElement, reserve: number): number | null {
-  const currentTime = video.currentTime;
-  for (let index = 0; index < video.buffered.length; index += 1) {
-    const start = video.buffered.start(index);
-    const end = video.buffered.end(index);
-    const target = currentTime < start ? start + 0.05 : currentTime;
-    // Check each contiguous range separately, never sum across timestamp gaps.
-    if (Number.isFinite(target) && Number.isFinite(end) && end - target >= reserve) {
-      return target;
-    }
-  }
-  return null;
-}
-
-function createFlvPlayer(stream: LiveStream | undefined, url: string): ReturnType<typeof mpegts.createPlayer> {
-  const isBilibiliLive = stream?.platform === "bilibili"
-    && stream.isLive;
-  return mpegts.createPlayer(
-    {
-      type: "flv",
-      isLive: true,
-      cors: true,
-      withCredentials: false,
-      hasAudio: true,
-      hasVideo: true,
-      url,
-    },
-    {
-      // Bilibili original quality can deliver many small FLV chunks. Move
-      // transmuxing off the WebView UI thread so MSE appends do not fall
-      // behind while the network itself is still healthy.
-      enableWorker: isBilibiliLive,
-      enableStashBuffer: true,
-      // Use the library's 64 KB initial stash for Bilibili; it adapts to
-      // measured throughput. A fixed 1 MB startup stash delays low-bitrate
-      // streams and is not a media buffer measured in seconds.
-      stashInitialSize: (isBilibiliLive ? 64 : 256) * 1_024,
-      lazyLoad: false,
-      autoCleanupSourceBuffer: true,
-      // Use mpegts.js' conservative live defaults. Keeping only 15 seconds
-      // behind the playhead caused WKWebView to remove SourceBuffer ranges
-      // too close to active playback roughly every 45 seconds.
-      autoCleanupMaxBackwardDuration: 3 * 60,
-      autoCleanupMinBackwardDuration: 2 * 60,
-      liveSync: false,
-      statisticsInfoReportInterval: 1_000,
-      fixAudioTimestampGap: true,
-    },
-  );
 }

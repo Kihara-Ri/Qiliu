@@ -1,0 +1,148 @@
+START tv.cctv.com/live/cctv1/
+LINE 1/1 quality  options ["1080p", "720p", "576p", "480p", "360p"]
+FRAME 640x360
+ERROR 央视线路持续花屏，当前网络下无法正常播放
+RESULT 0 samples=7 dt=1.46857878 640 × 360 · 600 kb/s
+视频平均码率 1481 kb/s
+缓冲 6.3 秒
+丢帧 0 · 卡顿 0
+线路 1/1 · ldncctvwbcdtxy.liveplay.myqcloud.com
+LINE 1/1 quality v4 options ["1080p", "720p", "576p", "480p", "360p"]
+FRAME 640x360
+RESULT 1 samples=8 dt=4.134566933 640 × 360
+视频平均码率 739 kb/s
+缓冲 7.8 秒
+丢帧 0 · 卡顿 0
+线路 1/1 · ldncctvwbcdtxy.liveplay.myqcloud.com
+START tv.cctv.com/live/cctv13/
+LINE 1/1 quality  options ["1080p", "720p", "576p", "480p", "360p"]
+FRAME 640x360
+WAIT status=1 http=0
+ERROR 央视线路持续花屏，当前网络下无法正常播放
+RESULT 0 samples=12 dt=5.552304201 1280 × 720 · 1800 kb/s
+视频平均码率 1005 kb/s
+缓冲 10.1 秒
+丢帧 0 · 卡顿 0
+线路 1/1 · ldncctvwbcdtxy.liveplay.myqcloud.com
+LINE 1/1 quality v4 options ["1080p", "720p", "576p", "480p", "360p"]
+FRAME 640x360
+RESULT 1 samples=6 dt=4.013629176 640 × 360
+视频平均码率 452 kb/s
+缓冲 8.2 秒
+丢帧 0 · 卡顿 0
+线路 1/1 · ldncctvwbcdtxy.liveplay.myqcloud.com
+START www.douyu.com/9263298
+LINE 1/1 quality  options []
+FRAME 2560x1440
+WAIT status=1 http=-12312
+WAIT status=1 http=-12312
+RESULT 0 samples=53 dt=10.037691813 2560 × 1440 · 2560 kb/s
+视频平均码率 4927 kb/s
+缓冲 8.0 秒
+丢帧 0 · 卡顿 1
+线路 1/1 · hlshw1a.douyucdn2.cn
+START live.douyin.com/20064733164
+LINE 1/1 quality FULL_HD1 options ["蓝光", "超清", "高清", "标清"]
+FRAME 1088x1920
+WAIT status=1 http=0
+RESULT 0 samples=41 dt=10.041296703 1088 × 1920
+视频平均码率 2483 kb/s
+丢帧 0 · 卡顿 0
+线路 1/1 · pull-hls-c11.douyincdn.com
+LINE 1/1 quality FULL_HD1 options ["蓝光", "超清", "高清"]
+FRAME 720x1270
+RESULT 1 samples=18 dt=4.252788089 720 × 1270
+视频平均码率 2314 kb/s
+丢帧 0 · 卡顿 0
+线路 1/1 · pull-hls-c11.douyincdn.com
+START www.twitch.tv/otplol_
+LINE 1/1 quality v0 options ["1080p", "720p", "480p", "360p", "160p"]
+FRAME 1920x1080
+WAIT status=1 http=0
+RESULT 0 samples=41 dt=10.205355184999998 1920 × 1080
+视频平均码率 7720 kb/s
+缓冲 10.0 秒
+丢帧 0 · 卡顿 0
+线路 1/1 · apn11.playlist.ttvnw.net
+LINE 1/1 quality v4 options ["1080p", "720p", "480p", "360p", "160p"]
+FRAME 284x160
+RESULT 1 samples=18 dt=4.22294539 284 × 160
+视频平均码率 253 kb/s
+缓冲 11.8 秒
+丢帧 0 · 卡顿 0
+线路 1/1 · apn11.playlist.ttvnw.net
+START www.huya.com/660000
+LINE 1/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 2/5 quality 2000 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 1280x720
+WAIT status=1 http=-12660
+WAIT status=1 http=-12660
+WAIT status=1 http=-12660
+WAIT status=1 http=-12660
+WAIT status=1 http=-12660
+RESULT 0 samples=17 dt=3.943165584 1280 × 720
+视频平均码率 1228 kb/s
+缓冲 0.1 秒
+丢帧 0 · 卡顿 0
+线路 2/5 · hs.hls.huya.com
+LINE 1/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 2/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+FRAME 800x450
+LINE 3/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 4/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 5/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 1/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 2/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 3/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 4/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+LINE 5/5 quality 500 options ["原画", "蓝光4M", "超清", "流畅"]
+ERROR 线路暂时不可用，请重试或换台
+RESULT 1 samples=0 dt=0.0 800 × 450
+视频平均码率 510 kb/s
+缓冲 2.9 秒
+丢帧 0 · 卡顿 0
+线路 2/5 · hs.hls.huya.com
+START live.bilibili.com/22907643
+LINE 1/4 quality 250 options ["原画", "蓝光", "超清"]
+FRAME 1280x720
+WAIT status=1 http=0
+RESULT 0 samples=41 dt=10.179660876 1280 × 720
+视频平均码率 1464 kb/s
+丢帧 0 · 卡顿 0
+线路 1/4 · d1--ov-gotcha207.bilivideo.com
+LINE 1/4 quality 250 options ["原画", "蓝光", "超清"]
+FRAME 1280x720
+RESULT 1 samples=17 dt=4.081635548 1280 × 720
+视频平均码率 1578 kb/s
+缓冲 5.1 秒
+丢帧 0 · 卡顿 0
+线路 1/4 · d1--ov-gotcha207.bilivideo.com
+LINE 2/4 quality 250 options ["原画", "蓝光", "超清"]
+FRAME 1280x720
+RESULT 2 samples=18 dt=4.248151894 1280 × 720
+视频平均码率 1661 kb/s
+缓冲 4.8 秒
+丢帧 0 · 卡顿 0
+线路 2/4 · d1--ov-gotcha207b.bilivideo.com
+START iptv:NHKWorldJapan.jp
+IPTV 8510 languages 8510
+LINE 1/8 quality  options []
+LINE 2/8 quality  options []
+FRAME 416x234
+WAIT status=1 http=0
+RESULT 0 samples=41 dt=10.141514247000003 1280 × 720 · 3400 kb/s
+视频平均码率 619 kb/s
+缓冲 14.2 秒
+丢帧 0 · 卡顿 0
+线路 2/8 · nhk.lls.pbs.org
+LINE 3/8 quality  options []
+FRAME 640x360
+WAIT status=1 http=0
+RESULT 1 samples=18 dt=4.194841070999999 640 × 360 · 690 kb/s
+视频平均码率 479 kb/s
+缓冲 15.2 秒
+丢帧 0 · 卡顿 0
+线路 3/8 · cdn.pishow.tv
+START qr
+请使用哔哩哔哩客户端扫码
+DONE

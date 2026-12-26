@@ -11,7 +11,7 @@ it("publishes a broadcast with cover and subtitle, with only play and pause enab
   const play = vi.fn(), pause = vi.fn();
   const controls = new LiveMediaSession(play, pause);
   controls.update({ title: "直播间", anchor: "主播", coverUrl: "http://image/cover.jpg", avatarUrl: "https://image/avatar.jpg" }, "playing");
-  expect(session.metadata).toMatchObject({ title: "栖流 · Qiliu", artist: "直播间 · 主播", artwork: [{ src: "https://image/cover.jpg" }, { src: "https://image/avatar.jpg" }] });
+  expect(session.metadata).toMatchObject({ title: "栖流 Qiliu", artist: "直播间 主播", artwork: [{ src: "https://image/cover.jpg" }, { src: "https://image/avatar.jpg" }] });
   expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: Infinity, position: 0, playbackRate: 1 });
   for (const action of ["seekto", "seekforward", "seekbackward", "nexttrack", "previoustrack"]) expect(handlers.get(action)).toBeNull();
   handlers.get("pause")();
@@ -20,7 +20,7 @@ it("publishes a broadcast with cover and subtitle, with only play and pause enab
   expect(play).toHaveBeenCalledOnce();
   controls.update({ title: "新房间", anchor: "新主播", coverUrl: "", avatarUrl: "https://image/avatar.jpg" }, "paused");
   expect(session.playbackState).toBe("paused");
-  expect(session.metadata).toMatchObject({ artist: "新房间 · 新主播", artwork: [{ src: "https://image/avatar.jpg" }] });
+  expect(session.metadata).toMatchObject({ artist: "新房间 新主播", artwork: [{ src: "https://image/avatar.jpg" }] });
   controls.update(null, "none");
   expect(session.metadata).toBeNull();
   expect(session.setPositionState).toHaveBeenLastCalledWith({});

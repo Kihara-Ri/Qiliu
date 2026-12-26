@@ -1,0 +1,492 @@
+import AVKit
+import SwiftUI
+
+@MainActor
+final class Playback: ObservableObject {
+  let player = AVPlayer()
+  @Published private(set) var current: Source?
+  @Published private(set) var message = ""
+  @Published private(set) var failed = false
+  @Published private(set) var lines = [URL]()
+  @Published private(set) var index = 0
+  @Published var isPaused = false
+  @Published private(set) var favorites: [Source]
+  @Published var muted: Bool {
+    didSet {
+      player.isMuted = muted
+      defaults.set(muted, forKey: "muted")
+    }
+  }
+  @Published var options = [Quality]()
+  @Published var selected = ""
+  @Published var hasDetails = false
+  private(set) var details = "" {
+    didSet { if hasDetails == details.isEmpty { hasDetails = !details.isEmpty } }
+  }
+  @Published var notice = ""
+  @Published var statuses = [String: String]()
+  @Published var volume: Float {
+    didSet {
+      player.volume = volume
+      defaults.set(volume, forKey: "volume")
+    }
+  }
+  @Published var resume: Bool { didSet { defaults.set(resume, forKey: "resume") } }
+  private let defaults: UserDefaults
+  private var session: Task<Void, Never>?
+  private var audioObservers: [NSObjectProtocol] = []
+
+  init() {
+    var store = UserDefaults.standard
+    #if DEBUG
+      if ProcessInfo.processInfo.arguments.contains("-uiTest") {
+        store = UserDefaults(suiteName: "QiliuUITests")!
+        store.removePersistentDomain(forName: "QiliuUITests")
+      }
+    #endif
+    defaults = store
+    favorites =
+      store.data(forKey: "favorites").flatMap { try? JSONDecoder().decode([Source].self, from: $0) }
+      ?? []
+    volume = store.object(forKey: "volume") as? Float ?? 1
+    resume = store.object(forKey: "resume") as? Bool ?? true
+    muted = store.bool(forKey: "muted")
+    player.isMuted = muted
+    player.volume = volume
+    try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+    try? AVAudioSession.sharedInstance().setActive(true)
+    LivePresence.shared.configureRemoteCommands(
+      onPlay: { [weak self] in self?.setPaused(false) },
+      onPause: { [weak self] in self?.setPaused(true) },
+      onToggle: { [weak self] in
+        guard let self else { return }
+        self.setPaused(!self.isPaused)
+      }
+    )
+    observeAudioSession()
+    #if DEBUG
+      let args = ProcessInfo.processInfo.arguments
+      if args.contains("-uiTest"), args.contains("-audit") {
+        player.isMuted = true
+        Task { await self.audit() }
+        return
+      }
+      if args.contains("-uiTest"), let i = args.firstIndex(of: "-playSource"), i + 1 < args.count,
+        let source = try? Source.parse(args[i + 1])
+      {
+        muted = true
+        player.isMuted = true
+        play(source)
+        return
+      }
+    #endif
+    if resume, let data = store.data(forKey: "last"),
+      let last = try? JSONDecoder().decode(Source.self, from: data)
+    {
+      play(last)
+    }
+  }
+
+  func toggle(_ source: Source) {
+    if let i = favorites.firstIndex(where: { $0.id == source.id }) {
+      favorites.remove(at: i)
+    } else {
+      favorites.insert(source, at: 0)
+    }
+    defaults.set(try? JSONEncoder().encode(favorites), forKey: "favorites")
+  }
+
+  func refreshFavorite(_ source: Source) async {
+    guard source.lines.isEmpty, let info = try? await Resolver.resolve(source, metadata: true),
+      !Task.isCancelled, let i = favorites.firstIndex(where: { $0.id == source.id })
+    else { return }
+    statuses[source.id] = info.replay ? "回放" : info.live.map { $0 ? "直播中" : "未开播" }
+    if favorites[i] != info.source {
+      favorites[i] = info.source
+      defaults.set(try? JSONEncoder().encode(favorites), forKey: "favorites")
+    }
+  }
+
+  deinit {
+    for token in audioObservers {
+      NotificationCenter.default.removeObserver(token)
+    }
+  }
+
+  private func observeAudioSession() {
+    let center = NotificationCenter.default
+    audioObservers.append(
+      center.addObserver(
+        forName: AVAudioSession.interruptionNotification,
+        object: AVAudioSession.sharedInstance(),
+        queue: .main
+      ) { [weak self] note in
+        guard let self,
+          let rawType = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+          let type = AVAudioSession.InterruptionType(rawValue: rawType)
+        else { return }
+        Task { @MainActor in
+          switch type {
+          case .began:
+            if !self.isPaused {
+              self.isPaused = true
+              self.syncPresence()
+            }
+          case .ended:
+            let rawOptions = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
+            if AVAudioSession.InterruptionOptions(rawValue: rawOptions).contains(.shouldResume),
+              self.current != nil, !self.failed
+            {
+              self.setPaused(false)
+            }
+          @unknown default:
+            break
+          }
+        }
+      }
+    )
+    audioObservers.append(
+      center.addObserver(
+        forName: AVAudioSession.routeChangeNotification,
+        object: AVAudioSession.sharedInstance(),
+        queue: .main
+      ) { [weak self] note in
+        guard let self,
+          let rawReason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+          AVAudioSession.RouteChangeReason(rawValue: rawReason) == .oldDeviceUnavailable
+        else { return }
+        Task { @MainActor in
+          if self.current != nil, !self.isPaused {
+            self.setPaused(true)
+          }
+        }
+      }
+    )
+  }
+
+  func setPaused(_ paused: Bool) {
+    if paused {
+      player.pause()
+      isPaused = true
+    } else {
+      player.play()
+      isPaused = false
+    }
+    syncPresence()
+  }
+
+  func syncPresence() {
+    let activelyWatching =
+      current != nil && !isPaused && !failed && UIApplication.shared.applicationState == .active
+    UIApplication.shared.isIdleTimerDisabled = activelyWatching
+    let ice = defaults.bool(forKey: "ice")
+    let quality = options.first(where: { $0.id == selected })?.label ?? "自动"
+    let status: String
+    let live: Bool
+    if failed {
+      status = "连接失败"
+      live = false
+    } else if !message.isEmpty {
+      status = "正在连接"
+      live = false
+    } else if isPaused {
+      status = "已暂停"
+      live = false
+    } else {
+      status = "直播中"
+      live = true
+    }
+    LivePresence.shared.update(
+      source: current,
+      status: status,
+      quality: quality,
+      isLive: live,
+      isPaused: isPaused,
+      accentIce: ice
+    )
+  }
+
+  func play(_ source: Source, start: Int = 0, quality: String? = nil) {
+    let wanted = quality ?? (source.id == current?.id ? selected : "")
+    options = []
+    selected = ""
+    notice = ""
+    details = ""
+    isPaused = false
+    session?.cancel()
+    player.replaceCurrentItem(with: nil)
+    current = source
+    index = 0
+    lines = []
+    failed = false
+    message = "正在连接…"
+    syncPresence()
+    session = Task {
+      do {
+        let isHuya = source.id.hasPrefix("https://www.huya.com/")
+        var renewals = 0
+        var first = start
+        var lastRecovery = Date.distantPast
+        let limit = isHuya ? 4 : 1
+        while renewals <= limit {
+          try Task.checkCancellation()
+          let resolved = try await Resolver.resolve(source, quality: wanted)
+          try Task.checkCancellation()
+          // Persist the room identity, never a short-lived CDN URL.
+          let saved = resolved.source
+          options = resolved.options
+          selected = resolved.selected
+          if resolved.replay { notice = "正在播放回放" }
+          if !wanted.isEmpty && selected != wanted { notice = "该画质暂不可用，已使用平台返回的画质" }
+          current = saved
+          lines = resolved.lines
+          syncPresence()
+          for offset in 0..<min(lines.count, 5) {
+            try Task.checkCancellation()
+            index = (first + offset) % lines.count
+            message = "正在连接线路 \(index + 1)…"
+            let progressed = try await watch(lines[index], source: saved, replay: resolved.replay)
+            // After an established Huya stream stops, refetch the public HLS URLs
+            // before trying other CDNs with the same stale lease.
+            if isHuya && progressed {
+              first = index
+              if Date().timeIntervalSince(lastRecovery) > 120 { renewals = 0 }
+              lastRecovery = Date()
+              break
+            }
+          }
+          renewals += 1
+          if renewals <= limit {
+            message = "正在重新连接…"
+            try await Task.sleep(for: .seconds(min(renewals, 4)))
+          }
+        }
+        throw Issue("线路暂时不可用，请重试或换台")
+      } catch {
+        guard !Task.isCancelled else { return }
+        player.replaceCurrentItem(with: nil)
+        message = error.localizedDescription
+        failed = true
+        syncPresence()
+      }
+    }
+  }
+
+  #if DEBUG
+    func endAuditSample() {
+      session?.cancel()
+      player.replaceCurrentItem(with: nil)
+    }
+  #endif
+  private func watch(_ url: URL, source: Source, replay: Bool) async throws -> Bool {
+    let isHuya = source.id.hasPrefix("https://www.huya.com/")
+    if isHuya && !replay && url.host?.hasSuffix(".huya.com") == true {
+      let playlist = HuyaPlaylist(room: source, url: url, quality: selected)
+      let played = try await monitor(
+        AVPlayerItem(asset: playlist.asset), url, source: source, isHuya: true)
+      withExtendedLifetime(playlist) {}
+      if played { return true }
+    }
+    return try await monitor(AVPlayerItem(url: url), url, source: source, isHuya: isHuya)
+  }
+
+  private func monitor(_ item: AVPlayerItem, _ url: URL, source: Source, isHuya: Bool) async throws
+    -> Bool
+  {
+    try Task.checkCancellation()
+    if isHuya { item.preferredForwardBufferDuration = 5 }
+    // An audio clock alone must not mark a Huya video session as successful.
+    var startupProbe: AVPlayerItemVideoOutput? =
+      isHuya ? AVPlayerItemVideoOutput(pixelBufferAttributes: nil) : nil
+    if let startupProbe { item.add(startupProbe) }
+    var health: VideoHealth? = source.id.hasPrefix("https://tv.cctv.com/") ? VideoHealth() : nil
+    if let health { item.add(health.output) }
+    // A live HLS item can remain readyToPlay after AVFoundation ends it.
+    // An explicit user pause does not send either end notification.
+    var ended = false
+    let endWatcher = Task {
+      for await _ in NotificationCenter.default.notifications(
+        named: AVPlayerItem.didPlayToEndTimeNotification, object: item)
+      {
+        ended = true
+        break
+      }
+    }
+    let errorWatcher = Task {
+      for await _ in NotificationCenter.default.notifications(
+        named: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
+      {
+        ended = true
+        break
+      }
+    }
+    defer {
+      endWatcher.cancel()
+      errorWatcher.cancel()
+    }
+    player.replaceCurrentItem(with: item)
+    player.play()
+    var fps: Float = 0
+    let inspect = Task {
+      if let track = try? await item.asset.loadTracks(withMediaType: .video).first,
+        let rate = try? await track.load(.nominalFrameRate), rate.isFinite
+      {
+        fps = rate
+      }
+    }
+    defer { inspect.cancel() }
+    var previous = Double.nan
+    var stalled = 0
+    var started = false
+    var waitingSince: Date?
+    while stalled < (started ? (isHuya ? 14 : 25) : 40) {
+      try await Task.sleep(for: .milliseconds(400))
+      try Task.checkCancellation()
+      if let event = item.accessLog()?.events.last {
+        let size = item.presentationSize
+        let bitrate = event.indicatedBitrate
+        let rate = bitrate.isFinite && bitrate > 0 ? "   \(Int(bitrate/1000)) kb/s" : ""
+        let average = event.averageVideoBitrate
+        var stats = ["\(Int(size.width)) × \(Int(size.height))" + rate]
+        if fps > 0 { stats.append(String(format: "帧率 %.1f fps", fps)) }
+        if average.isFinite && average > 0 { stats.append("码率 \(Int(average/1000)) kb/s") }
+        let position = item.currentTime()
+        if let range = item.loadedTimeRanges.map({ $0.timeRangeValue }).first(where: {
+          $0.containsTime(position)
+        }) {
+          let buffered = range.end.seconds - position.seconds
+          if buffered.isFinite { stats.append(String(format: "缓冲 %.1f 秒", buffered)) }
+        }
+        stats.append("丢帧 \(event.numberOfDroppedVideoFrames)   卡顿 \(event.numberOfStalls)")
+        stats.append("线路 \(index + 1) / \(lines.count)")
+        let text = stats.joined(separator: "\n")
+        if details != text { details = text }
+      }
+      if item.status == .failed || (ended && isHuya) { break }
+      if isHuya && started && player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
+        if let since = waitingSince, Date().timeIntervalSince(since) > 5 { break }
+        if waitingSince == nil { waitingSince = Date() }
+      } else {
+        waitingSince = nil
+      }
+      if started && item.duration.isIndefinite && player.timeControlStatus == .paused
+        && item.error != nil
+      {
+        break
+      }
+      let position = item.currentTime()
+      if let probe = startupProbe {
+        if probe.hasNewPixelBuffer(forItemTime: position),
+          probe.copyPixelBuffer(forItemTime: position, itemTimeForDisplay: nil) != nil
+        {
+          item.remove(probe)
+          startupProbe = nil
+        } else {
+          stalled += 1
+          continue
+        }
+      }
+      if health?.looksCorrupted(position) == true {
+        throw Issue("央视线路持续花屏，当前网络下无法正常播放")
+      }
+      if let probe = health, probe.finished {
+        item.remove(probe.output)
+        health = nil
+      }
+      let time = position.seconds
+      if time.isFinite && time > 0
+        && (!previous.isFinite || time - previous >= 0.1 || previous - time > 1)
+      {
+        if !started {
+          started = true
+          defaults.set(try? JSONEncoder().encode(source), forKey: "last")
+          message = ""
+          syncPresence()
+        }
+        stalled = 0
+        previous = time
+      } else if started && player.timeControlStatus == .paused {
+        // Keep system pause and end-of-file under the viewer's control.
+        continue
+      } else {
+        stalled += 1
+      }
+    }
+    player.replaceCurrentItem(with: nil)
+    return started
+  }
+}
+
+final class PlayerLayerView: UIView {
+  override class var layerClass: AnyClass { AVPlayerLayer.self }
+  var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+
+struct Video: UIViewRepresentable {
+  let player: AVPlayer
+  var fillScreen = false
+
+  func makeCoordinator() -> Coordinator { Coordinator() }
+
+  func makeUIView(context: Context) -> PlayerLayerView {
+    let view = PlayerLayerView()
+    view.backgroundColor = .black
+    view.playerLayer.videoGravity = fillScreen ? .resizeAspectFill : .resizeAspect
+    view.playerLayer.player = player
+    context.coordinator.attach(to: view.playerLayer)
+    return view
+  }
+
+  func updateUIView(_ view: PlayerLayerView, context: Context) {
+    if view.playerLayer.player !== player {
+      view.playerLayer.player = player
+    }
+    let gravity: AVLayerVideoGravity = fillScreen ? .resizeAspectFill : .resizeAspect
+    if view.playerLayer.videoGravity != gravity {
+      view.playerLayer.videoGravity = gravity
+    }
+  }
+
+  static func dismantleUIView(_ view: PlayerLayerView, coordinator: Coordinator) {
+    coordinator.detach()
+  }
+
+  final class Coordinator: NSObject, AVPictureInPictureControllerDelegate {
+    private var pip: AVPictureInPictureController?
+    private var activeObserver: NSObjectProtocol?
+
+    func attach(to layer: AVPlayerLayer) {
+      guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
+      if let controller = AVPictureInPictureController(playerLayer: layer) {
+        controller.delegate = self
+        controller.canStartPictureInPictureAutomaticallyFromInline = true
+        pip = controller
+      }
+      activeObserver = NotificationCenter.default.addObserver(
+        forName: UIApplication.didBecomeActiveNotification,
+        object: nil,
+        queue: .main
+      ) { [weak self] _ in
+        guard let pip = self?.pip, pip.isPictureInPictureActive else { return }
+        pip.stopPictureInPicture()
+      }
+    }
+
+    func detach() {
+      if let activeObserver {
+        NotificationCenter.default.removeObserver(activeObserver)
+        self.activeObserver = nil
+      }
+      pip?.delegate = nil
+      pip = nil
+    }
+
+    func pictureInPictureController(
+      _ pictureInPictureController: AVPictureInPictureController,
+      restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler:
+        @escaping (Bool) -> Void
+    ) {
+      completionHandler(true)
+    }
+  }
+}

@@ -214,9 +214,13 @@ function render(): void {
   updateSection.dataset.tone = status.tone;
 
   const lastCheck = formatCheckTime(patchState?.lastCheck ?? null);
-  updateVersionLine.textContent = updateInfo
-    ? `${describeVersionLine(updateInfo, patchState)}${lastCheck ? ` · 检查于 ${lastCheck}` : ""}`
-    : describeVersionLine({ currentVersion: "…" }, patchState);
+  const versionParts = describeVersionLine(updateInfo ?? { currentVersion: "…" }, patchState).split("  ").filter(Boolean);
+  if (updateInfo && lastCheck) versionParts.push(`检查于 ${lastCheck}`);
+  updateVersionLine.replaceChildren(...versionParts.map(part => {
+    const span = document.createElement("span");
+    span.textContent = part;
+    return span;
+  }));
 
   const notes = updateInfo?.available ? summarizeNotes(updateInfo.notes) : "";
   if (updateNotes) {

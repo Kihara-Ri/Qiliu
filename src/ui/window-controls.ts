@@ -1,0 +1,190 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { element, isPrimaryShortcut } from "./dom";
+
+interface WindowActions {
+  readonly open: boolean;
+  readonly preferencesOpen: boolean;
+  setSettingsOpen(open: boolean): void;
+  setPreferencesOpen(open: boolean): void;
+  closeSelectors(): void;
+  back(): void;
+  clearLobby(): boolean;
+  togglePause(): Promise<void>;
+  toggleMute(): Promise<void>;
+  nudgeVolume(delta: number): Promise<void>;
+}
+
+export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryList, actions: WindowActions): void {
+  const windowDragRegion = element<HTMLElement>("window-drag-region");
+  const windowMinimize = element<HTMLButtonElement>("window-minimize");
+  const windowMaximize = element<HTMLButtonElement>("window-maximize");
+  const windowClose = element<HTMLButtonElement>("window-close");
+  const fullscreenToggle = element<HTMLButtonElement>("fullscreen-toggle");
+  const appWindow = getCurrentWindow();
+  const windowsPlatform = /Windows/u.test(navigator.userAgent);
+
+  document.documentElement.dataset.input = coarsePointer.matches ? "touch" : "pointer";
+  const phone = /Android|iPhone|iPad/u.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/u.test(navigator.userAgent);
+  document.documentElement.dataset.platform = windowsPlatform ? "windows"
+    : /Mac/u.test(navigator.userAgent) && !phone ? "macos" : "default";
+  // Phones already give the app the whole screen.
+  fullscreenToggle.hidden = phone;
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let fullscreenSyncTimer: number | null = null;
+  let fullscreenTransitionTimer: number | null = null;
+  let fullscreenTransitioning = false;
+  let fullscreenGuardUntil = 0;
+  fullscreenToggle.addEventListener("click", () => void toggleFullscreen());
+  window.addEventListener("resize", () => {
+    if (fullscreenTransitioning) {
+      scheduleFinishFullscreenTransition(140);
+      return;
+    }
+    scheduleFullscreenSync();
+  });
+  windowMinimize.addEventListener("click", () => void appWindow.minimize());
+  windowMaximize.addEventListener("click", () => void appWindow.toggleMaximize());
+  windowClose.addEventListener("click", () => void appWindow.close());
+  windowDragRegion.addEventListener("mousedown", (event) => {
+    if (coarsePointer.matches) return;
+    if (event.button !== 0) return;
+    void appWindow.isFullscreen().then((fullscreen) => {
+      if (!fullscreen) void appWindow.startDragging();
+    });
+  });
+  windowDragRegion.addEventListener("dblclick", (event) => {
+    if (!windowsPlatform) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void appWindow.toggleMaximize();
+  });
+
+  app.addEventListener("dblclick", (event) => {
+    if (coarsePointer.matches) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest("button, input, select, .settings-panel, .settings-modal-backdrop, .control-bar, .now-title, .panel-notice, .lobby, .playback-notice, .recover-strip, .window-drag-region, .window-controls")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void toggleFullscreen();
+  }, { capture: true });
+
+  document.addEventListener("keydown", (event) => {
+    const target = document.activeElement ?? event.target;
+    if (isPrimaryShortcut(event, "c")) {
+      const selected = selectedText(target);
+      if (selected) {
+        event.preventDefault();
+        void writeText(selected);
+        return;
+      }
+    }
+    const isInteractive =
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLButtonElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && (target.isContentEditable || !!target.closest("summary")));
+    if (event.key === "Escape" && (actions.preferencesOpen || actions.open)) {
+      actions.back();
+      return;
+    }
+    if (event.key === "Escape" && !actions.open && actions.clearLobby()) {
+      return;
+    }
+    if (isInteractive || actions.preferencesOpen) return;
+    if (event.code === "Space") {
+      event.preventDefault();
+      void actions.togglePause();
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "f") {
+      event.preventDefault();
+      void toggleFullscreen();
+    } else if (key === "m") {
+      event.preventDefault();
+      void actions.toggleMute();
+    } else if (key === "i") {
+      event.preventDefault();
+      actions.setSettingsOpen(!actions.open);
+    } else if (key === ",") {
+      event.preventDefault();
+      actions.setPreferencesOpen(!actions.preferencesOpen);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      void actions.nudgeVolume(event.key === "ArrowUp" ? 0.05 : -0.05);
+    } else if (event.key === "Escape" && !actions.open) {
+      void appWindow.isFullscreen().then((fullscreen) => {
+        if (fullscreen) void transitionFullscreen(false);
+      });
+    }
+  });
+  function applyFullscreenState(fullscreen: boolean): void {
+    const label = fullscreen ? "退出全屏" : "全屏";
+    fullscreenToggle.dataset.fullscreen = String(fullscreen);
+    fullscreenToggle.setAttribute("aria-label", label);
+    fullscreenToggle.title = label;
+  }
+
+  function scheduleFinishFullscreenTransition(delay: number): void {
+    if (fullscreenTransitionTimer !== null) window.clearTimeout(fullscreenTransitionTimer);
+    fullscreenTransitionTimer = window.setTimeout(() => {
+      fullscreenTransitionTimer = null;
+      fullscreenTransitioning = false;
+      void renderFullscreen().finally(() => {
+        app.classList.remove("is-fullscreen-transitioning");
+      });
+    }, delay);
+  }
+
+  function scheduleFullscreenSync(delay = 140): void {
+    if (fullscreenSyncTimer !== null) window.clearTimeout(fullscreenSyncTimer);
+    fullscreenSyncTimer = window.setTimeout(() => {
+      fullscreenSyncTimer = null;
+      if (performance.now() < fullscreenGuardUntil) {
+        scheduleFullscreenSync(Math.max(80, fullscreenGuardUntil - performance.now() + 40));
+        return;
+      }
+      void renderFullscreen();
+    }, delay);
+  }
+
+  async function transitionFullscreen(next: boolean): Promise<void> {
+    if (fullscreenTransitioning) return;
+    actions.closeSelectors();
+    fullscreenTransitioning = true;
+    fullscreenGuardUntil = performance.now() + 950;
+    const hideDelay = reducedMotion.matches ? 0 : 115;
+    if (hideDelay > 0) {
+      app.classList.add("is-fullscreen-transitioning");
+      await new Promise<void>((resolve) => window.setTimeout(resolve, hideDelay));
+    }
+    applyFullscreenState(next);
+    try {
+      await appWindow.setFullscreen(next);
+    } catch {
+      applyFullscreenState(!next);
+    }
+    scheduleFinishFullscreenTransition(reducedMotion.matches ? 60 : 720);
+  }
+
+  async function toggleFullscreen(): Promise<void> {
+    const current = Boolean(await appWindow.isFullscreen());
+    await transitionFullscreen(!current);
+  }
+
+  async function renderFullscreen(): Promise<void> {
+    applyFullscreenState(Boolean(await appWindow.isFullscreen()));
+  }
+
+  function selectedText(target: EventTarget | null): string {
+    if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+      const start = target.selectionStart ?? 0;
+      const end = target.selectionEnd ?? start;
+      return target.value.slice(start, end);
+    }
+    return window.getSelection()?.toString() ?? "";
+  }
+}

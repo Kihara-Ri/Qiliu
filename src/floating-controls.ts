@@ -1,5 +1,5 @@
 type Position = { x: number; y: number };
-type Preferences = { active: number; idle: number; settings?: Position; volume?: Position };
+type Preferences = { active: number; idle: number; settings?: Position };
 const STORAGE_KEY = "qiliu.floating-controls.v1";
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 
@@ -13,24 +13,23 @@ export function readControlPreferences(raw: string | null): Preferences {
         defaults[key] = clamp(value[key], key === "active" ? 20 : 0, 100);
       }
     }
-    for (const key of ["settings", "volume"] as const) {
-      const point = value[key];
-      if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
-        defaults[key] = { x: clamp(point.x, 0, 1), y: clamp(point.y, 0, 1) };
-      }
+    const point = value.settings;
+    if (point && Number.isFinite(point.x) && Number.isFinite(point.y)) {
+      defaults.settings = { x: clamp(point.x, 0, 1), y: clamp(point.y, 0, 1) };
     }
     return defaults;
   } catch { return defaults; }
 }
 
 export function setupFloatingControls(
-  app: HTMLElement, settings: HTMLButtonElement, volume: HTMLElement, closeSettings: () => void,
-): void {
+  app: HTMLElement, settings: HTMLButtonElement, closeSettings: () => void,
+  /** True while the controls over the picture are in use and must not fade. */
+  held: () => boolean,
+) {
   const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
   let preferences = readControlPreferences(localStorage.getItem(STORAGE_KEY));
   const items = [
     { key: "settings" as const, root: settings, handle: settings },
-    { key: "volume" as const, root: volume, handle: get<HTMLButtonElement>("volume-toggle") },
   ];
   const bar = get<HTMLElement>("control-edit-bar");
   let editing = false;
@@ -42,25 +41,26 @@ export function setupFloatingControls(
     if (!pointer) return false;
     const { x, y } = pointer;
     const hit = document.elementFromPoint(x, y);
-    if (hit?.closest(".settings-panel, .control-edit-bar")) return false;
+    if (hit?.closest(".settings-panel, .settings-modal-backdrop, .control-edit-bar")) return false;
+    if (hit?.closest(".control-bar, .now-title, .list-trigger")) return true;
     return items.some(item => {
-      const targets: HTMLElement[] = [item.handle];
-      if (item.key === "volume" && item.root.classList.contains("is-expanded")) {
-        targets.push(get("volume-slider-shell"));
-      }
-      return targets.some(target => {
-        const rect = target.getBoundingClientRect();
-        return x >= rect.left - 28 && x <= rect.right + 28
-          && y >= rect.top - 28 && y <= rect.bottom + 28;
-      });
+      const rect = item.handle.getBoundingClientRect();
+      return x >= rect.left - 28 && x <= rect.right + 28
+        && y >= rect.top - 28 && y <= rect.bottom + 28;
     });
   };
   const wake = () => {
     app.classList.add("controls-awake");
     window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      if (!nearControl() && !dragging) app.classList.remove("controls-awake");
-    }, 2000);
+    timer = window.setTimeout(rest, 2000);
+  };
+  const rest = () => {
+    if (nearControl() || dragging || held()) timer = window.setTimeout(rest, 500);
+    else app.classList.remove("controls-awake");
+  };
+  const sleep = () => {
+    window.clearTimeout(timer);
+    app.classList.remove("controls-awake");
   };
   const bounds = (handle: HTMLElement) => ({
     width: Math.max(0, app.clientWidth - handle.offsetWidth - 24),
@@ -70,11 +70,10 @@ export function setupFloatingControls(
     for (const item of items) {
       const point = preferences[item.key];
       item.root.classList.toggle("control-positioned", !!point);
-      if (!point) { item.root.classList.remove("expand-left"); continue; }
+      if (!point) continue;
       const area = bounds(item.handle);
       item.root.style.setProperty("--control-x", `${12 + point.x * area.width}px`);
       item.root.style.setProperty("--control-y", `${56 + point.y * area.height}px`);
-      item.root.classList.toggle("expand-left", point.x > 0.5);
     }
   };
   const render = () => {
@@ -153,7 +152,7 @@ export function setupFloatingControls(
     }, true);
   }
   const insidePanel = (target: EventTarget | null) =>
-    target instanceof Element && !!target.closest(".settings-panel, .control-edit-bar");
+    target instanceof Element && !!target.closest(".settings-panel, .settings-modal-backdrop, .control-edit-bar");
   app.addEventListener("pointermove", event => {
     const moved = !pointer || pointer.x !== event.clientX || pointer.y !== event.clientY;
     pointer = event.pointerType === "touch" ? undefined : { x: event.clientX, y: event.clientY };
@@ -182,4 +181,5 @@ export function setupFloatingControls(
   });
   new ResizeObserver(place).observe(app);
   render(); wake();
+  return { wake, sleep };
 }

@@ -44,12 +44,12 @@ export interface PatchEntryModule {
   default?: (api: PatchModuleApi) => void | Promise<void>;
 }
 
-/** “应用 1.5.0 · 体验补丁 v3” 这样的版本行。 */
+/** “应用 1.5.0  体验补丁 v3” 这样的版本行。 */
 export function describeVersionLine(info: Pick<AppUpdateInfo, "currentVersion">, patch: PatchState | null): string {
   const patchPart = patch?.activeVersion != null
     ? `体验补丁 v${patch.activeVersion}`
     : "体验补丁 —";
-  return `应用 ${info.currentVersion} · ${patchPart}`;
+  return `应用 ${info.currentVersion}  ${patchPart}`;
 }
 
 /** 补丁检查结果的一行说明。 */

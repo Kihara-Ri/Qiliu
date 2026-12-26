@@ -9,6 +9,12 @@ npm run package:android
 
 首次构建会自动生成 Tauri Android 工程。调试 APK 输出在 `release/`，可安装到 ARM64 Android 设备或模拟器。
 
+## 显示与触摸回归
+
+`src-tauri/android/MainActivity.kt` 是原生入口源文件。`npm run android:init` 与打包脚本通过 `sync-android-activity.mjs` 将其复制进生成工程；不要只修改被忽略的 `gen/android/`。入口使用沉浸模式隐藏状态栏和导航栏，在窗口重新获得焦点和旋转时恢复；从屏幕边缘滑动仍可临时显示系统栏。
+
+检查竖屏设置面板开合及内部滚动时，右上角设置按钮位置保持稳定；点击视频空白处和控件时不出现整块容器的触摸高亮，键盘 Tab 聚焦仍有轮廓。旋转到横屏、后台恢复和关闭软键盘后，确认系统栏不会常驻，并检查边缘滑动临时唤出后能自动隐藏。
+
 ## 启动器图标与签名
 
 `tauri android init` 生成的工程自带 Tauri 模板默认图标，不会读取 `src-tauri/icons/android/`。因此每次（重新）生成 Android 工程后必须执行 `npm run android:icons`（`scripts/sync-android-icons.mjs`）把仓库里的启动器图标同步进 `gen/android/app/src/main/res/`；`package-android.sh` 与 CI 发布流程已内置该步骤，CI 打包后还会校验生成工程内的图标与仓库图标逐字节一致（release APK 的资源名会被混淆，无法直接从包内按文件名校验）。

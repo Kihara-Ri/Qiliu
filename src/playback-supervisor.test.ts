@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import mpegts from "mpegts.js";
 import { PlaybackSupervisor, type PlaybackStats } from "./playback-supervisor";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -53,7 +52,7 @@ afterEach(() => { supervisor.destroy(); vi.unstubAllGlobals(); vi.clearAllMocks(
 
 it("starts resolving immediately and clears old measurements while switching quality", async () => {
   supervisor.start("https://live.bilibili.com/4420009");
-  expect(invoke).toHaveBeenCalledOnce();
+  expect(vi.mocked(invoke).mock.calls.filter(([name]) => name !== "playback_log")).toHaveLength(1);
   expect(samples[samples.length - 1]).toMatchObject({ active: false, connecting: true });
   await settle();
   expect(samples[samples.length - 1]).toMatchObject({ active: true, connecting: false, qualityLabel: "QN 10000" });
@@ -89,7 +88,24 @@ it("keeps downloading through an underflow and resumes only with a usable reserv
   ahead = 4;
   vi.advanceTimersByTime(250);
   expect(video.play).toHaveBeenCalledOnce();
-  expect(invoke).toHaveBeenCalledOnce();
+  expect(vi.mocked(invoke).mock.calls.filter(([name]) => name !== "playback_log")).toHaveLength(1);
+});
+
+it("holds Huya consumption until four playable seconds exist after an underflow", async () => {
+  vi.mocked(invoke).mockResolvedValue(huyaStream());
+  supervisor.start(huyaStream().sourceUrl);
+  await settle();
+  vi.mocked(video.pause).mockClear();
+  vi.advanceTimersByTime(1_001);
+  video.dispatchEvent(new Event("waiting"));
+  expect(video.pause).toHaveBeenCalledOnce();
+  ahead = 1;
+  vi.advanceTimersByTime(1_000);
+  expect(video.play).not.toHaveBeenCalled();
+  ahead = 4;
+  vi.advanceTimersByTime(250);
+  expect(video.play).toHaveBeenCalledOnce();
+  expect(samples[samples.length - 1]?.platform).toBe("huya");
 });
 
 it("does not interrupt healthy playback for a network stalled event", async () => {
@@ -140,7 +156,7 @@ it("resumes from downloaded frames beyond a timestamp gap without reconnecting",
   vi.advanceTimersByTime(250);
   expect(video.currentTime).toBeCloseTo(5.25);
   expect(video.play).toHaveBeenCalledOnce();
-  expect(invoke).toHaveBeenCalledOnce();
+  expect(vi.mocked(invoke).mock.calls.filter(([name]) => name !== "playback_log")).toHaveLength(1);
 });
 
 it("does not mistake separate short ranges for four seconds of playable buffer", async () => {
@@ -158,7 +174,7 @@ it("does not mistake separate short ranges for four seconds of playable buffer",
   vi.advanceTimersByTime(11_750);
   expect(video.currentTime).toBeCloseTo(5.25);
   expect(video.play).toHaveBeenCalledOnce();
-  expect(invoke).toHaveBeenCalledOnce();
+  expect(vi.mocked(invoke).mock.calls.filter(([name]) => name !== "playback_log")).toHaveLength(1);
 });
 
 it("uses actual downloaded ranges for stall recovery, not a broader seekable timeline", async () => {
@@ -197,7 +213,7 @@ async function stalledHls(target: number | null) {
   });
   video.dispatchEvent(new Event("timeupdate"));
   const hls = { liveSyncPosition: target, startLoad: vi.fn(), destroy: vi.fn() };
-  Object.assign(supervisor, { hls });
+  Object.assign(supervisor, { session: { kind: "hls", ...hls } });
   return hls;
 }
 
@@ -262,126 +278,21 @@ it("allows replay progress to resume after seeking backward", async () => {
 function huyaStream() {
   return { ...stream(), platform: "huya", sourceUrl: "https://www.huya.com/196645", roomId: "196645" };
 }
-function warmVideo() {
-  const next = Object.assign(new EventTarget(), {
-    id: "", paused: false, muted: true, volume: 0.7,
-    removeAttribute: vi.fn(), remove: vi.fn(), pause: vi.fn(), load: vi.fn(),
-    classList: { add: vi.fn(), remove: vi.fn() },
-    currentTime: 0, buffered: { length: 1, start: () => 0, end: () => 2 },
-    play: vi.fn(),
-  }) as unknown as HTMLVideoElement;
-  vi.mocked(next.play).mockImplementation(async () => { next.dispatchEvent(new Event("playing")); });
-  return next;
-}
-function setupWarmPlayer(next: HTMLVideoElement) {
-  const handlers = new Map<string, (...args: unknown[]) => void>();
-  const player = { on: vi.fn((event, cb) => handlers.set(event, cb)),
-    off: vi.fn((event) => handlers.delete(event)), attachMediaElement: vi.fn(),
-    load: vi.fn(), destroy: vi.fn(), unload: vi.fn(), detachMediaElement: vi.fn() };
-  vi.mocked(mpegts.createPlayer).mockReturnValue(player as never);
-  Object.assign(video, { cloneNode: () => next, after: vi.fn(), remove: vi.fn(), id: "live-video", volume: 0.4, muted: false });
-  return { player, handlers };
-}
-const warm = () => (supervisor as unknown as { prepareHuyaContinuation: () => Promise<void> }).prepareHuyaContinuation();
-
-it("hands off Huya only after replacement frames and buffer exist without clearing the playing video", async () => {
+it("keeps a healthy Huya player past the old periodic rotation deadline", async () => {
   vi.mocked(invoke).mockResolvedValue(huyaStream());
   supervisor.start(huyaStream().sourceUrl);
   await settle();
-  const next = warmVideo();
-  const { player } = setupWarmPlayer(next);
-  // Start with too little buffer; an initial playing event alone is not enough.
-  let reserve = 0.2;
-  next.buffered.end = () => reserve;
-  vi.mocked(video.pause).mockClear();
-  vi.mocked(video.load).mockClear();
-  const promise = warm();
-  await settle();
-  expect(video.pause).not.toHaveBeenCalled();
-  expect(video.load).not.toHaveBeenCalled();
-  expect(next.muted).toBe(true);
-  reserve = 2;
-  vi.advanceTimersByTime(100);
-  await promise;
-  // Do not tear down the old decoded surface during the CSS crossfade.
-  expect(video.pause).not.toHaveBeenCalled();
-  expect(video.load).not.toHaveBeenCalled();
-  expect(video.classList.add).toHaveBeenCalledWith("live-video");
-  expect(next.classList.add).toHaveBeenCalledWith("live-video-handoff");
-  expect(next.classList.remove).toHaveBeenCalledWith("live-video-preparing");
-  expect(next.muted).toBe(false);
-  expect(video.muted).toBe(true);
-  expect(next.volume).toBe(0.4);
-  expect(next.id).toBe("live-video");
-  expect(player.destroy).not.toHaveBeenCalled();
-  expect(samples[samples.length - 1]?.connectionHealth).toContain("同线路续接 1 次");
-  vi.advanceTimersByTime(379);
-  expect(video.pause).not.toHaveBeenCalled();
-  vi.advanceTimersByTime(1);
-  expect(video.pause).toHaveBeenCalledOnce();
-  expect(video.remove).toHaveBeenCalledOnce();
-  expect(next.classList.remove).toHaveBeenCalledWith("live-video-handoff");
-});
-
-it("retires the previous Huya decoder immediately on pause without leaking video layers", async () => {
-  vi.mocked(invoke).mockResolvedValue(huyaStream());
-  supervisor.start(huyaStream().sourceUrl);
-  await settle();
-  const next = warmVideo();
-  setupWarmPlayer(next);
-  vi.mocked(video.pause).mockClear();
-  await warm();
-  expect(video.pause).not.toHaveBeenCalled();
-  await supervisor.setPaused(true);
-  expect(video.pause).toHaveBeenCalledOnce();
-  expect(video.remove).toHaveBeenCalledOnce();
-  vi.advanceTimersByTime(1_000);
-  expect(video.remove).toHaveBeenCalledOnce();
-});
-
-it("cancels a pending Huya handoff on pause and never resumes from the stale response", async () => {
-  vi.mocked(invoke).mockResolvedValue(huyaStream());
-  supervisor.start(huyaStream().sourceUrl);
-  await settle();
-  let finish!: (value: unknown) => void;
-  vi.mocked(invoke).mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  const next = warmVideo();
-  const { player } = setupWarmPlayer(next);
-  const promise = warm();
-  await supervisor.setPaused(true);
-  finish(huyaStream());
-  await promise;
-  expect(player.load).not.toHaveBeenCalled();
-  expect(next.play).not.toHaveBeenCalled();
-});
-
-it("keeps the foreground player intact when warm-up fails", async () => {
-  vi.mocked(invoke).mockResolvedValue(huyaStream());
-  supervisor.start(huyaStream().sourceUrl);
-  await settle();
-  const next = warmVideo();
-  const { player, handlers } = setupWarmPlayer(next);
-  vi.mocked(next.play).mockResolvedValue(undefined);
-  vi.mocked(video.pause).mockClear();
-  const promise = warm();
-  await settle();
-  handlers.get("error")?.();
-  await promise;
-  expect(video.pause).not.toHaveBeenCalled();
-  expect(player.destroy).toHaveBeenCalledOnce();
-  expect(next.remove).toHaveBeenCalledOnce();
-});
-
-it("returns to normal resolution when a Huya broadcast becomes replay during preparation", async () => {
-  vi.mocked(invoke).mockResolvedValue(huyaStream());
-  supervisor.start(huyaStream().sourceUrl);
-  await settle();
-  const replay = { ...huyaStream(), isLive: false, isReplay: true, format: "hls" };
-  vi.mocked(invoke).mockResolvedValue(replay);
-  await warm();
-  expect(samples[samples.length - 1]).toMatchObject({ live: false, replay: true, connecting: false });
-  expect(mpegts.createPlayer).not.toHaveBeenCalled();
-  expect(vi.mocked(invoke).mock.calls.filter(([name]: [string, ...unknown[]]) => name !== "playback_log")).toHaveLength(3);
+  const cloneNode = vi.fn(() => { throw new Error("must not create a replacement video"); });
+  Object.assign(video, { cloneNode });
+  const initialLoads = vi.mocked(video.load).mock.calls.length;
+  for (let n = 1; n <= 45; n++) {
+    video.currentTime = n * 3; ahead = n * 3 + 8;
+    video.dispatchEvent(new Event("timeupdate"));
+    await vi.advanceTimersByTimeAsync(3_000);
+  }
+  expect(cloneNode).not.toHaveBeenCalled();
+  expect(video.load).toHaveBeenCalledTimes(initialLoads);
+  expect(vi.mocked(invoke).mock.calls.filter(([name]) => name !== "playback_log")).toHaveLength(1);
 });
 
 it("stops retrying unavailable IPTV channels after six recovery attempts", async () => {

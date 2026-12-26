@@ -1,0 +1,111 @@
+export type RowGroup = "live" | "offline" | "unknown";
+
+/** One playable room or channel, wherever it is listed: favorites, directory or search. */
+export interface SourceItem {
+  id: string;
+  source: string;
+  name: string;
+  detail: string[];
+  image: string;
+  tv: boolean;
+}
+
+export interface RowState {
+  current: boolean;
+  /** Playback state of the current source, otherwise empty. */
+  status: string;
+  group: RowGroup;
+  saved: boolean;
+}
+
+export interface RowActions {
+  play(item: SourceItem): void;
+  toggleSaved(item: SourceItem): void;
+}
+
+export function createSourceRow(item: SourceItem, actions: RowActions): HTMLElement {
+  const row = document.createElement("div");
+  row.className = "source-row";
+  row.dataset.sourceId = item.id;
+  row.dataset.sourceName = item.name;
+  row.classList.toggle("is-tv", item.tv);
+
+  const play = document.createElement("button");
+  play.type = "button";
+  play.className = "row-play";
+  play.addEventListener("click", () => actions.play(item));
+
+  const face = document.createElement("span");
+  face.className = "row-face";
+  const fallback = document.createElement(item.tv ? "i" : "b");
+  fallback.setAttribute("aria-hidden", "true");
+  if (item.tv) fallback.className = "bi bi-tv";
+  else fallback.textContent = [...item.name][0] ?? "";
+  face.append(fallback);
+  if (item.image) {
+    const image = document.createElement("img");
+    image.alt = "";
+    image.loading = "lazy";
+    image.referrerPolicy = "no-referrer";
+    image.addEventListener("load", () => fallback.remove(), { once: true });
+    image.addEventListener("error", () => image.remove(), { once: true });
+    image.src = item.image;
+    face.append(image);
+  }
+
+  const copy = document.createElement("span");
+  copy.className = "row-copy";
+  const name = document.createElement("span");
+  name.className = "row-name";
+  name.textContent = item.name;
+  const detail = document.createElement("span");
+  detail.className = "row-detail";
+  for (const part of item.detail) {
+    const span = document.createElement("span");
+    span.textContent = part;
+    detail.append(span);
+  }
+  copy.append(name, detail);
+  const live = document.createElement("span");
+  live.className = "visually-hidden row-live";
+  const status = document.createElement("span");
+  status.className = "row-status";
+  play.append(face, copy, live, status);
+
+  const save = document.createElement("button");
+  save.type = "button";
+  save.className = "row-save";
+  const mark = document.createElement("i");
+  mark.setAttribute("aria-hidden", "true");
+  save.append(mark);
+  save.addEventListener("click", () => actions.toggleSaved(item));
+
+  row.append(play, save);
+  return row;
+}
+
+export function updateSourceRow(row: HTMLElement, state: RowState): void {
+  const play = row.querySelector<HTMLElement>(".row-play")!;
+  row.classList.toggle("is-current", state.current);
+  row.classList.toggle("is-live", state.group === "live" && !row.classList.contains("is-tv"));
+  row.classList.toggle("is-offline", state.group === "offline");
+  if (state.current) play.setAttribute("aria-current", "true");
+  else play.removeAttribute("aria-current");
+  setText(row.querySelector(".row-status")!, state.status);
+  setText(row.querySelector(".row-live")!, row.classList.contains("is-live") ? "已开播" : "");
+  renderSaveButton(row.querySelector<HTMLButtonElement>(".row-save")!, state.saved, row.dataset.sourceName!);
+}
+
+export function renderSaveButton(button: HTMLButtonElement, saved: boolean, name: string): void {
+  const icon = `bi ${saved ? "bi-bookmark-fill" : "bi-bookmark"}`;
+  const mark = button.querySelector("i")!;
+  if (mark.className !== icon) mark.className = icon;
+  button.classList.toggle("is-saved", saved);
+  button.setAttribute("aria-pressed", String(saved));
+  button.setAttribute("aria-label", `收藏${name}`);
+  button.title = saved ? "取消收藏" : "收藏";
+}
+
+function setText(node: Element, text: string): void {
+  if (node.textContent !== text) node.textContent = text;
+}

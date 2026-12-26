@@ -43,13 +43,13 @@ function updateInfo(overrides: Partial<AppUpdateInfo> = {}): AppUpdateInfo {
 describe("describeVersionLine", () => {
   it("shows the active patch version when applied", () => {
     expect(describeVersionLine(updateInfo(), patchState({ activeVersion: 3 }))).toBe(
-      "应用 1.5.0 · 体验补丁 v3",
+      "应用 1.5.0  体验补丁 v3",
     );
   });
 
   it("shows a placeholder when no patch is active", () => {
     expect(describeVersionLine(updateInfo({ currentVersion: "1.6.0" }), patchState())).toBe(
-      "应用 1.6.0 · 体验补丁 —",
+      "应用 1.6.0  体验补丁 —",
     );
   });
 });

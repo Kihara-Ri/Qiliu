@@ -23,8 +23,8 @@ export class LiveMediaSession {
       this.metadataKey = key;
       this.session.metadata = metadata && typeof MediaMetadata !== "undefined"
         ? new MediaMetadata({
-          title: "栖流 · Qiliu",
-          artist: [metadata.title, metadata.anchor].filter(Boolean).join(" · "),
+          title: "栖流 Qiliu",
+          artist: [metadata.title, metadata.anchor].filter(Boolean).join(" "),
           artwork: [metadata.coverUrl, metadata.avatarUrl].filter(Boolean)
             .map(src => ({ src: secureArtworkUrl(src) })),
         }) : null;

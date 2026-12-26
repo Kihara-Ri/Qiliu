@@ -1,0 +1,638 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>栖流 · 合并版原型</title>
+<style>
+/* ---------- 审阅工具栏（不属于应用界面） ---------- */
+* { box-sizing: border-box }
+html, body { height: 100%; margin: 0 }
+body {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #d9dbdc; color: #25282a;
+  font: 13px/1.5 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; -webkit-font-smoothing: antialiased;
+}
+button, input, select { font: inherit; color: inherit }
+button { cursor: pointer }
+.review { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; padding: 10px 16px; background: #eceeef; border-bottom: 1px solid #c3c7c9 }
+.review b { font-size: 14px }
+.pick { display: flex; flex-wrap: wrap; gap: 4px; align-items: center }
+.pick > span { margin-right: 4px; color: #5a6165 }
+.pick button { min-height: 32px; padding: 0 11px; border: 1px solid transparent; border-radius: 6px; background: none }
+.pick button:hover { background: #dfe2e4 }
+.pick button[aria-pressed="true"] { background: #25282a; color: #fff }
+.bench { position: relative; overflow: hidden }
+.tip { padding: 9px 16px; background: #eceeef; border-top: 1px solid #c3c7c9; color: #40474b }
+/* ---------- 应用 ---------- */
+.app {
+  --panel-rgb: 27 28 31; --ink: #f4f2ef; --muted: #b4b3b1; --line: rgb(255 255 255 / .11);
+  --fill: rgb(255 255 255 / .07); --fill-strong: rgb(255 255 255 / .13); --accent: #ffb58a; --on-accent: #2a1710;
+  --live: #5fd39a; --dark: rgb(18 19 21 / .84); --glass: .86; --idle: .25; --panel-w: 400px;
+  --t1: 12px; --t2: 13px; --t3: 15px; --t4: 19px; --t5: 24px;
+  --out: cubic-bezier(.16, 1, .3, 1); --toggle: cubic-bezier(.65, 0, .35, 1);
+  position: absolute; left: 50%; top: 50%; overflow: clip; background: #08090a; color: var(--ink);
+  font-size: var(--t2); user-select: none; -webkit-user-select: none; transform-origin: 0 0;
+}
+.app[data-palette="ice"] { --panel-rgb: 24 29 36; --accent: #93d5ff; --on-accent: #0c2233 }
+.app.desktop { width: 1280px; height: 720px; border-radius: 10px }
+.app.land { width: 844px; height: 390px; border-radius: 34px; --panel-w: 350px }
+.app.phone { width: 390px; height: 844px; border-radius: 38px }
+.app svg { width: 1em; height: 1em; fill: currentColor; flex: none; display: block }
+.app button { border: 0; background: none; padding: 0; text-align: left }
+.app :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.app [hidden] { display: none !important }
+
+/* 画面。面板默认浮在画面上，只有主动固定时画面才让位 */
+.stage { position: absolute; inset: 0; transition: right 420ms var(--toggle) }
+.wide.open.pinned .stage { right: var(--panel-w) }
+.video { position: absolute; inset: 0; overflow: hidden; background: var(--sky, #08090a); transition: opacity 300ms, filter 300ms, top 420ms var(--toggle) }
+.desktop .video { inset: 0; margin: auto; width: 100%; height: auto; aspect-ratio: 16 / 9; max-height: 100% }
+.video i { position: absolute; left: -10%; width: 120%; bottom: 0; height: 58%; background: var(--far); clip-path: polygon(0 45%, 14% 22%, 27% 40%, 43% 8%, 60% 48%, 74% 26%, 88% 44%, 100% 18%, 100% 100%, 0 100%); animation: pan 26s linear infinite alternate }
+.video i + i { height: 36%; background: var(--near); animation-duration: 17s; animation-direction: alternate-reverse }
+.phone .video { top: 312px; bottom: auto; height: 220px }
+.phone.open .video { top: 24px }
+@keyframes pan { from { transform: translateX(-6%) } to { transform: translateX(6%) } }
+.app[data-phase="connecting"] .video { opacity: .35; filter: blur(10px) }
+.app:is([data-phase="idle"], [data-phase="offline"], [data-phase="error"]) .video { opacity: 0 }
+.app:is([data-phase="paused"], [data-phase="connecting"], [data-phase="recover"]) .video i { animation-play-state: paused }
+.lights { display: none; position: absolute; z-index: 7; left: 20px; top: 20px; gap: 8px }
+.desktop .lights { display: flex }
+.lights i { width: 12px; height: 12px; border-radius: 50%; background: #ff5f57 }
+.lights i:nth-child(2) { background: #febc2e } .lights i:nth-child(3) { background: #28c840 }
+
+/* 齿轮：位置、字形和旋转沿用现有应用 */
+.app .gear { position: absolute; z-index: 6; top: 16px; right: 16px; display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid rgb(255 255 255 / .2); border-radius: 50%; background: rgb(24 24 26 / .88); font-size: 19px; opacity: var(--idle); transition: opacity 220ms, background 220ms, transform 460ms var(--toggle) }
+.app.hud-on .gear, .app.open .gear, .app .gear:is(:hover, :focus-visible), .app:is([data-phase="idle"], [data-phase="offline"], [data-phase="error"]) .gear { opacity: 1 }
+.gear:hover { transform: rotate(28deg) }
+.app.open .gear { transform: rotate(90deg); background: #f4f2ef; color: #17181a }
+
+/* 画面控制层：平时隐藏，操作时出现 */
+.hud, .notice, .lobby { position: absolute; z-index: 2; inset: 0; transition: right 420ms var(--toggle), opacity 220ms }
+.wide.open :is(.hud, .notice, .lobby) { right: var(--panel-w) }
+.hud { z-index: 3; opacity: 0; visibility: hidden; pointer-events: none; transition: right 420ms var(--toggle), opacity 220ms, visibility 0s 220ms;
+  background: linear-gradient(rgb(0 0 0 / .62), transparent 130px), linear-gradient(0deg, rgb(0 0 0 / .5), transparent 130px) }
+.hud-on .hud { opacity: 1; visibility: visible; transition-delay: 0s }
+.hud-on .hud :is(.title, .bar, .strip) { pointer-events: auto }
+.phone.open .hud { top: 24px; bottom: 600px; background: linear-gradient(rgb(0 0 0 / .6), transparent 80px), linear-gradient(0deg, rgb(0 0 0 / .5), transparent 80px) }
+.title { position: absolute; left: 20px; top: 16px; max-width: calc(100% - 100px); display: flex; align-items: center; gap: 4px }
+.desktop .title { left: 98px; max-width: calc(100% - 180px) }
+.desktop.open .title { max-width: calc(100% - 118px) }
+.phone.open .title { top: 4px; left: 16px }
+.title > div { min-width: 0 }
+.title b, .title span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.title b { font-size: var(--t3); font-weight: 600; line-height: 1.4 }
+.title span { color: #d5d3d0; font-size: var(--t1) }
+.app .ico { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 11px; font-size: 17px }
+.app .ico:hover { background: var(--fill-strong) }
+.app .ico.on { color: var(--accent) }
+.app .bar button:disabled { opacity: .4; cursor: default }
+.bar { position: absolute; left: 0; right: 0; bottom: 20px; margin: auto; width: fit-content; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 16px; background: var(--dark); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px) }
+.desktop .bar { min-width: 560px }
+.phone .bar { left: 16px; right: 16px; width: auto; bottom: 28px }
+.phone.open .bar { bottom: 8px }
+.bar .gap { flex: 1; min-width: 6px }
+.bar .ico.play { font-size: 24px }
+.bar input { width: 92px; height: 44px; margin: 0 8px 0 0; accent-color: var(--ink) }
+.phone .bar input { display: none }
+.pop { position: relative }
+.app .pop > button { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 11px; border-radius: 11px; white-space: nowrap }
+.app .pop > button:hover, .app .pop > button[aria-expanded="true"] { background: var(--fill-strong) }
+.app .pop > button svg { font-size: 10px }
+.menu { position: absolute; right: 0; bottom: calc(100% + 11px); min-width: 176px; padding: 5px; border-radius: 13px; background: rgb(30 31 34 / .97) }
+.app .menu button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 42px; padding: 0 11px; border-radius: 9px; white-space: nowrap }
+.app .menu button:hover { background: var(--fill-strong) }
+.menu [aria-checked="true"] { font-weight: 600 }
+.menu [aria-checked="false"] svg { visibility: hidden }
+.menu .sep { border-top: 1px solid var(--line); margin: 4px 0; padding-top: 4px }
+.strip { position: absolute; left: 0; right: 0; bottom: 88px; margin: auto; width: fit-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 16px; border-radius: 14px; background: var(--dark) }
+.phone.open .strip { bottom: 68px }
+.app .strip .btn { min-height: 38px; font-size: var(--t2); padding: 0 14px }
+
+/* 播放数据：独立浮层，控制条隐藏后仍保留 */
+.stats { position: absolute; z-index: 3; left: 20px; top: 80px; display: grid; grid-template-columns: auto auto; gap: 1px 18px; margin: 0; padding: 9px 14px; border-radius: 12px; background: var(--dark); font-size: var(--t1); font-variant-numeric: tabular-nums; pointer-events: none }
+.desktop .stats { left: 98px; top: 72px }
+.phone.open .stats { left: 16px; top: 76px }
+.stats div { display: flex; gap: 7px } .stats dt { color: var(--muted) } .stats dd { margin: 0 }
+
+/* 没有画面时：居中，带操作 */
+.notice { display: grid; place-content: center; justify-items: center; gap: 6px; padding: 24px; text-align: center }
+.notice h2, .lobby h2 { margin: 0; font-size: var(--t5); font-weight: 600; line-height: 1.35 }
+.notice p { margin: 0; color: var(--muted); font-size: var(--t3); max-width: 28em }
+.phone.open .notice { bottom: 590px; padding: 40px 24px 0 }
+.phone.open .notice h2 { font-size: var(--t4) }
+.phone.open .notice p { font-size: var(--t2) }
+.acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px }
+.app .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 0 18px; border-radius: 10px; background: var(--fill-strong); font-size: var(--t3) }
+.app .btn:hover { background: rgb(255 255 255 / .2) }
+.app .btn.main { background: var(--accent); color: var(--on-accent); font-weight: 600 }
+.app .btn.main:hover { filter: brightness(1.07) }
+
+/* 首页：还没有播放时 */
+.lobby { overflow-y: auto; padding: 84px 24px 24px; display: grid; justify-items: center; align-content: safe center; scrollbar-width: none }
+.land .lobby { padding: 20px 76px }
+.phone .lobby { align-content: start; padding: 128px 20px 24px }
+.phone.open .lobby { visibility: hidden }
+.lobby > div { width: 100%; max-width: 520px }
+.lobby .find { margin: 18px 0 6px }
+.lobby .find input { height: 52px }
+.lobby .find > svg { top: 19px }
+.app .lobby .clear { height: 52px }
+.lobby .head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-top: 8px; padding: 0 8px; color: var(--muted) }
+.app .lobby .head button { min-height: 44px; color: var(--ink); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--muted) }
+.lobby .link-card { margin: 12px 0 }
+
+/* 选台面板 */
+.panel { position: absolute; z-index: 5; overflow: clip; background: rgb(var(--panel-rgb) / var(--glass)); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); transition: transform 420ms var(--toggle), visibility 0s 420ms; visibility: hidden }
+.wide .panel { inset: 0 0 0 auto; width: var(--panel-w); transform: translateX(101%) }
+.phone .panel { inset: 254px 0 0; border-radius: 20px 20px 0 0; transform: translateY(101%) }
+.app.open .panel { transform: none; visibility: visible; transition-delay: 0s }
+.wide.pinned .panel { background: rgb(var(--panel-rgb)) }
+.layer { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; transition: transform 320ms var(--toggle), opacity 200ms, visibility 0s 320ms }
+.layer[inert] { visibility: hidden; opacity: 0 }
+.layer:not([inert]) { transition-delay: 0s }
+#watch[inert] { transform: translateX(-24%) }
+#settings[inert] { transform: translateX(100%) }
+.top { display: flex; align-items: center; gap: 4px; padding: 16px 20px 0 }
+.wide .top { padding: 16px 72px 0 16px }
+.app .top .find { flex: 1; margin: 0; min-width: 0 }
+.app:not(.desktop) .pin { display: none }
+.pin { color: var(--muted) }
+.face.live::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%; background: var(--live); border: 2px solid rgb(var(--panel-rgb)) }
+.facts { margin: 0; color: var(--muted) }
+.opts { display: flex; flex-wrap: wrap; gap: 6px }
+.app .opts button { min-height: 36px; padding: 0 13px; border-radius: 8px; background: var(--fill) }
+.app .opts button:hover { background: var(--fill-strong) }
+.app .opts button[aria-pressed="true"] { background: var(--ink); color: #17181a; font-weight: 600 }
+.app:is(.phone, .land) .opts button { min-height: 44px }
+/* 搜索和列表 */
+.find { position: relative; margin: 14px 20px 0 }
+.find > svg { position: absolute; left: 13px; top: 15px; font-size: 14px; color: var(--muted); pointer-events: none }
+.find input { width: 100%; height: 44px; padding: 0 44px 0 37px; border: 1px solid var(--line); border-radius: 10px; background: rgb(0 0 0 / .28); font-size: var(--t3); user-select: text; -webkit-user-select: text }
+.find input::placeholder { color: var(--muted); opacity: 1 }
+.app .clear { position: absolute; right: 0; top: 0; width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); font-size: 12px }
+.tabs { display: flex; gap: 22px; padding: 6px 20px 0 }
+.app .tabs button { position: relative; min-height: 44px; color: var(--muted); font-size: var(--t3) }
+.app .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600 }
+.tabs button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 5px; height: 2px; border-radius: 1px; background: currentColor }
+.filters { display: flex; gap: 6px; padding: 2px 20px 8px }
+.filters select { flex: 1; min-width: 0; height: 36px; padding: 0 8px; border: 0; border-radius: 8px; font-size: var(--t2); appearance: none; -webkit-appearance: none; padding: 0 24px 0 10px; text-overflow: ellipsis;
+  background: var(--fill) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23b4b3b1' stroke-width='1.6'%3E%3Cpath d='m3 6 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 9px center / 11px }
+.phone .filters select { height: 44px }
+.filters option { color: #111 }
+.scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 10px; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent }
+.group { padding: 10px 8px 4px; color: var(--muted); font-size: var(--t1) }
+.row { display: flex; align-items: center; border-radius: 10px }
+.row:hover { background: var(--fill) }
+.row.current { background: var(--fill-strong) }
+.app .go { display: flex; align-items: center; gap: 11px; flex: 1; min-width: 0; min-height: 56px; padding: 6px 0 6px 8px; border-radius: 10px }
+.face { position: relative; flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--c); color: #fff; font-size: var(--t3); font-weight: 600 }
+.face.tv { border-radius: 9px; font-size: 17px }
+.off .face { filter: grayscale(1); opacity: .5 }
+.off .name { color: var(--muted) }
+.who { flex: 1; min-width: 0 }
+.who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.name { font-size: var(--t3); line-height: 1.4 }
+.sub { color: var(--muted); font-size: var(--t1) }
+.state { flex: none; font-size: var(--t1); color: var(--accent) }
+.app .mark { flex: none; width: 44px; height: 44px; display: grid; place-items: center; font-size: 15px; color: var(--muted); border-radius: 10px }
+.app .mark:hover { color: var(--ink) }
+.app .mark.on, .app .mark.on:hover { color: var(--accent) }
+.empty { padding: 26px 8px; color: var(--muted); font-size: var(--t3); line-height: 1.65 }
+.empty .btn { margin-top: 14px; color: var(--ink) }
+.link-card { margin: 12px 8px; padding: 14px; border-radius: 12px; background: var(--fill) }
+.link-card b { display: block; font-size: var(--t3) }
+.link-card p { margin: 2px 0 0; color: var(--muted) }
+.link-card .acts { justify-content: stretch; margin-top: 12px }
+.link-card .btn.main { flex: 1 }
+.foot { border-top: 1px solid var(--line); padding: 0 12px }
+.phone .foot { padding-bottom: 14px }
+.app .foot button { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 46px; padding: 0 8px; color: var(--muted) }
+.app .foot button:hover { color: var(--ink) }
+
+/* 撤销提示 */
+.undo { position: absolute; left: 20px; right: 20px; bottom: 58px; z-index: 3; display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 4px 0 14px; border-radius: 10px; background: #f4f2ef; color: #17181a; opacity: 0; transform: translateY(10px); pointer-events: none; transition: opacity 180ms, transform 260ms var(--out) }
+.undo.on { opacity: 1; transform: none; pointer-events: auto }
+.app .undo button { min-height: 40px; padding: 0 12px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
+
+/* 设置层 */
+.set-head { display: flex; align-items: center; min-height: 76px; padding: 0 12px }
+.phone .set-head { min-height: 60px }
+.app .set-head button { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px 0 8px; font-size: var(--t4); font-weight: 600 }
+.set-head svg { font-size: 15px }
+.set { padding: 0 20px 20px }
+.item { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 0; border-bottom: 1px solid var(--line) }
+.item > div:first-child { flex: 1; min-width: 0 }
+.item b { display: block; font-size: var(--t3); font-weight: 500 }
+.item small { display: block; color: var(--muted); font-size: var(--t1) }
+.app .item .btn { min-height: 38px; padding: 0 14px; font-size: var(--t2) }
+.phone .item .btn { min-height: 44px }
+.set summary { display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: var(--t3); cursor: pointer; list-style: none }
+.set summary::-webkit-details-marker { display: none }
+.set summary svg { transition: transform 200ms; color: var(--muted) }
+.set details[open] summary svg { transform: rotate(180deg) }
+.slide { display: grid; grid-template-columns: 1fr auto; padding: 4px 0 10px }
+.slide output { color: var(--muted); font-variant-numeric: tabular-nums }
+.slide input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; accent-color: var(--accent) }
+.app .undo { z-index: 7; left: 0; right: 0; bottom: 92px; margin: auto; width: fit-content; min-width: 200px; max-width: calc(100% - 40px); gap: 12px; padding-right: 14px }
+.app[data-phase="idle"] .undo { bottom: 16px }
+.app .undo:has(button:not([hidden])) { padding-right: 4px }
+.app.wide.open .undo { left: auto; right: 20px; bottom: 58px; width: calc(var(--panel-w) - 40px); max-width: none }
+.app.phone.open .undo { left: 20px; right: 20px; bottom: 74px; width: auto }
+.land .set-head { min-height: 68px }
+@media (prefers-reduced-motion: reduce) { .app *, .app *::after { transition: none !important; animation: none !important } }
+</style>
+</head>
+<body>
+<svg hidden style="display:none"><symbol id="gear-fill" viewBox="0 0 16 16"><path d="M9.405 1.05c-.413-1.4-2.397-1.4-2.81 0l-.1.34a1.464 1.464 0 0 1-2.105.872l-.31-.17c-1.283-.698-2.686.705-1.987 1.987l.169.311c.446.82.023 1.841-.872 2.105l-.34.1c-1.4.413-1.4 2.397 0 2.81l.34.1a1.464 1.464 0 0 1 .872 2.105l-.17.31c-.698 1.283.705 2.686 1.987 1.987l.311-.169a1.464 1.464 0 0 1 2.105.872l.1.34c.413 1.4 2.397 1.4 2.81 0l.1-.34a1.464 1.464 0 0 1 2.105-.872l.31.17c1.283.698 2.686-.705 1.987-1.987l-.169-.311a1.464 1.464 0 0 1 .872-2.105l.34-.1c1.4-.413 1.4-2.397 0-2.81l-.34-.1a1.464 1.464 0 0 1-.872-2.105l.17-.31c.698-1.283-.705-2.686-1.987-1.987l-.311.169a1.464 1.464 0 0 1-2.105-.872zM8 10.93a2.929 2.929 0 1 1 0-5.86 2.929 2.929 0 0 1 0 5.858z"/></symbol>
+<symbol id="play-fill" viewBox="0 0 16 16"><path d="m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393"/></symbol>
+<symbol id="pause-fill" viewBox="0 0 16 16"><path d="M5.5 3.5A1.5 1.5 0 0 1 7 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5m5 0A1.5 1.5 0 0 1 12 5v6a1.5 1.5 0 0 1-3 0V5a1.5 1.5 0 0 1 1.5-1.5"/></symbol>
+<symbol id="volume-up-fill" viewBox="0 0 16 16"><path d="M11.536 14.01A8.47 8.47 0 0 0 14.026 8a8.47 8.47 0 0 0-2.49-6.01l-.708.707A7.48 7.48 0 0 1 13.025 8c0 2.071-.84 3.946-2.197 5.303z"/><path d="M10.121 12.596A6.48 6.48 0 0 0 12.025 8a6.48 6.48 0 0 0-1.904-4.596l-.707.707A5.48 5.48 0 0 1 11.025 8a5.48 5.48 0 0 1-1.61 3.89z"/><path d="M8.707 11.182A4.5 4.5 0 0 0 10.025 8a4.5 4.5 0 0 0-1.318-3.182L8 5.525A3.5 3.5 0 0 1 9.025 8 3.5 3.5 0 0 1 8 10.475zM6.717 3.55A.5.5 0 0 1 7 4v8a.5.5 0 0 1-.812.39L3.825 10.5H1.5A.5.5 0 0 1 1 10V6a.5.5 0 0 1 .5-.5h2.325l2.363-1.89a.5.5 0 0 1 .529-.06"/></symbol>
+<symbol id="volume-mute-fill" viewBox="0 0 16 16"><path d="M6.717 3.55A.5.5 0 0 1 7 4v8a.5.5 0 0 1-.812.39L3.825 10.5H1.5A.5.5 0 0 1 1 10V6a.5.5 0 0 1 .5-.5h2.325l2.363-1.89a.5.5 0 0 1 .529-.06m7.137 2.096a.5.5 0 0 1 0 .708L12.207 8l1.647 1.646a.5.5 0 0 1-.708.708L11.5 8.707l-1.646 1.647a.5.5 0 0 1-.708-.708L10.793 8 9.146 6.354a.5.5 0 1 1 .708-.708L11.5 7.293l1.646-1.647a.5.5 0 0 1 .708 0"/></symbol>
+<symbol id="bookmark" viewBox="0 0 16 16"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1z"/></symbol>
+<symbol id="bookmark-fill" viewBox="0 0 16 16"><path d="M2 2v13.5a.5.5 0 0 0 .74.439L8 13.069l5.26 2.87A.5.5 0 0 0 14 15.5V2a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2"/></symbol>
+<symbol id="search" viewBox="0 0 16 16"><path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0"/></symbol>
+<symbol id="chevron-down" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708"/></symbol>
+<symbol id="chevron-right" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708"/></symbol>
+<symbol id="chevron-left" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0"/></symbol>
+<symbol id="tv" viewBox="0 0 16 16"><path d="M2.5 13.5A.5.5 0 0 1 3 13h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5M13.991 3l.024.001a1.5 1.5 0 0 1 .538.143.76.76 0 0 1 .302.254c.067.1.145.277.145.602v5.991l-.001.024a1.5 1.5 0 0 1-.143.538.76.76 0 0 1-.254.302c-.1.067-.277.145-.602.145H2.009l-.024-.001a1.5 1.5 0 0 1-.538-.143.76.76 0 0 1-.302-.254C1.078 10.502 1 10.325 1 10V4.009l.001-.024a1.5 1.5 0 0 1 .143-.538.76.76 0 0 1 .254-.302C1.498 3.078 1.675 3 2 3zM14 2H2C0 2 0 4 0 4v6c0 2 2 2 2 2h12c2 0 2-2 2-2V4c0-2-2-2-2-2"/></symbol>
+<symbol id="x-lg" viewBox="0 0 16 16"><path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8z"/></symbol>
+<symbol id="fullscreen" viewBox="0 0 16 16"><path d="M1.5 1a.5.5 0 0 0-.5.5v4a.5.5 0 0 1-1 0v-4A1.5 1.5 0 0 1 1.5 0h4a.5.5 0 0 1 0 1zM10 .5a.5.5 0 0 1 .5-.5h4A1.5 1.5 0 0 1 16 1.5v4a.5.5 0 0 1-1 0v-4a.5.5 0 0 0-.5-.5h-4a.5.5 0 0 1-.5-.5M.5 10a.5.5 0 0 1 .5.5v4a.5.5 0 0 0 .5.5h4a.5.5 0 0 1 0 1h-4A1.5 1.5 0 0 1 0 14.5v-4a.5.5 0 0 1 .5-.5m15 0a.5.5 0 0 1 .5.5v4a1.5 1.5 0 0 1-1.5 1.5h-4a.5.5 0 0 1 0-1h4a.5.5 0 0 0 .5-.5v-4a.5.5 0 0 1 .5-.5"/></symbol>
+<symbol id="activity" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M6 2a.5.5 0 0 1 .47.33L10 12.036l1.53-4.208A.5.5 0 0 1 12 7.5h3.5a.5.5 0 0 1 0 1h-3.15l-1.88 5.17a.5.5 0 0 1-.94 0L6 3.964 4.47 8.171A.5.5 0 0 1 4 8.5H.5a.5.5 0 0 1 0-1h3.15l1.88-5.17A.5.5 0 0 1 6 2"/></symbol>
+<symbol id="pin-angle" viewBox="0 0 16 16"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a6 6 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.902-1.414.707s.512-1.22.707-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a6 6 0 0 1 1.013.16l3.134-3.133a3 3 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146m.122 2.112v-.002zm0-.002v.002a.5.5 0 0 1-.122.51L6.293 6.878a.5.5 0 0 1-.511.12H5.78l-.014-.004a5 5 0 0 0-.288-.076 5 5 0 0 0-.765-.116c-.422-.028-.836.008-1.175.15l5.51 5.509c.141-.34.177-.753.149-1.175a5 5 0 0 0-.192-1.054l-.004-.013v-.001a.5.5 0 0 1 .12-.512l3.536-3.535a.5.5 0 0 1 .532-.115l.096.022c.087.017.208.034.344.034q.172.002.343-.04L9.927 2.028q-.042.172-.04.343a1.8 1.8 0 0 0 .062.46z"/></symbol>
+<symbol id="pin-angle-fill" viewBox="0 0 16 16"><path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0 1 0 .707c-.48.48-1.072.588-1.503.588-.177 0-.335-.018-.46-.039l-3.134 3.134a6 6 0 0 1 .16 1.013c.046.702-.032 1.687-.72 2.375a.5.5 0 0 1-.707 0l-2.829-2.828-3.182 3.182c-.195.195-1.219.902-1.414.707s.512-1.22.707-1.414l3.182-3.182-2.828-2.829a.5.5 0 0 1 0-.707c.688-.688 1.673-.767 2.375-.72a6 6 0 0 1 1.013.16l3.134-3.133a3 3 0 0 1-.04-.461c0-.43.108-1.022.589-1.503a.5.5 0 0 1 .353-.146"/></symbol>
+<symbol id="arrow-clockwise" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/><path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/></symbol>
+<symbol id="check-lg" viewBox="0 0 16 16"><path d="M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z"/></symbol></svg>
+<header class="review">
+  <b>合并版原型</b>
+  <div class="pick" id="pick-device"><span>设备</span></div>
+  <div class="pick" id="pick-scene"><span>状态</span></div>
+</header>
+<main class="bench" id="bench">
+  <div class="app desktop wide" id="app" data-phase="idle" data-palette="warm">
+    <div class="stage" id="stage"><div class="video" id="video"><i></i><i></i></div></div>
+    <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="notice" id="notice" role="status" hidden></div>
+    <section class="lobby" id="lobby" aria-label="首页" hidden><div>
+      <h2>想看什么？</h2>
+      <div class="find"><svg><use href="#search"/></svg><input id="q2" placeholder="粘贴直播间链接，或搜索频道" aria-label="粘贴直播间链接，或搜索频道" autocomplete="off" spellcheck="false"><button class="clear" id="clear2" aria-label="清空" hidden><svg><use href="#x-lg"/></svg></button></div>
+      <div id="lobby-list"></div>
+    </div></section>
+    <dl class="stats" id="stats" aria-label="播放数据" hidden></dl>
+    <div class="hud" id="hud">
+      <div class="title"><div><b id="now-title"></b><span id="now-sub" role="status"></span></div><button class="ico" id="save-now"></button></div>
+      <div class="strip" id="strip" hidden><span>画面中断，正在自动重连</span><button class="btn main" id="retry">立即重试</button></div>
+      <div class="bar" id="bar" role="group" aria-label="播放控制">
+        <button class="ico play" id="pause"></button>
+        <button class="ico" id="mute"></button><input id="vol" type="range" min="0" max="100" value="80" aria-label="音量">
+        <span class="gap"></span>
+        <div class="pop"><button id="b-quality" aria-haspopup="menu" aria-expanded="false" aria-label="画质"></button><div class="menu" id="m-quality" role="menu" hidden></div></div>
+        <div class="pop"><button id="b-line" aria-haspopup="menu" aria-expanded="false" aria-label="线路"></button><div class="menu" id="m-line" role="menu" hidden></div></div>
+        <button class="ico" id="b-stats" aria-label="播放数据" title="播放数据" aria-pressed="false"><svg><use href="#activity"/></svg></button>
+        <button class="ico" id="full" aria-label="全屏" title="全屏"><svg><use href="#fullscreen"/></svg></button>
+      </div>
+    </div>
+    <button class="gear" id="gear" aria-label="打开选台面板" aria-controls="panel" aria-expanded="false"><svg><use href="#gear-fill"/></svg></button>
+    <aside class="panel" id="panel" inert aria-label="选台面板">
+      <section class="layer" id="watch">
+        <div class="top">
+          <div class="find"><svg><use href="#search"/></svg><input id="q" placeholder="搜索，或粘贴链接" aria-label="搜索收藏和频道，或粘贴直播间链接" autocomplete="off" spellcheck="false"><button class="clear" id="clear" aria-label="清空" hidden><svg><use href="#x-lg"/></svg></button></div>
+          <button class="ico pin" id="pin" aria-pressed="false"></button>
+        </div>
+        <div class="tabs" role="tablist" id="tabs"><button role="tab" data-tab="fav" aria-controls="list-fav">收藏</button><button role="tab" data-tab="tv" aria-controls="list-tv">电视</button></div>
+        <div class="filters" id="filters" hidden>
+          <select id="f-area" aria-label="地区"></select><select id="f-lang" aria-label="语言"></select><select id="f-kind" aria-label="分类"></select>
+        </div>
+        <div class="scroll" id="list-fav" role="tabpanel" aria-label="收藏"></div>
+        <div class="scroll" id="list-tv" role="tabpanel" aria-label="电视" hidden></div>
+        <div class="scroll" id="list-find" hidden></div>
+        <div class="foot"><button id="to-settings">设置<svg><use href="#chevron-right"/></svg></button></div>
+      </section>
+      <section class="layer" id="settings" inert aria-label="设置">
+        <div class="set-head"><button id="from-settings"><svg><use href="#chevron-left"/></svg>设置</button></div>
+        <div class="scroll set">
+          <div class="item"><div><b>Bilibili 账号</b><small>未登录。登录后可用账号的更高画质</small></div><button class="btn" data-stub="这里会打开扫码登录">扫码登录</button></div>
+          <div class="item"><div><b>应用更新</b><small>当前 1.5.5，体验补丁自动安装</small></div><button class="btn" data-stub="这里会检查更新">检查更新</button></div>
+          <div class="item"><div><b>配色</b></div><div class="opts" id="palette"><button data-p="warm" aria-pressed="true">暖色</button><button data-p="ice" aria-pressed="false">冰蓝</button></div></div>
+          <details><summary>高级<svg><use href="#chevron-down"/></svg></summary>
+            <label class="slide">面板透明度<output id="glass-out">14%</output><input id="glass" type="range" min="0" max="60" value="14"></label>
+            <label class="slide">齿轮静止时可见度<output id="idle-out">25%</output><input id="idle" type="range" min="0" max="100" step="5" value="25"></label>
+            <button class="btn" data-stub="这里会进入拖动调整齿轮位置">调整齿轮位置</button>
+          </details>
+          <details><summary>快捷键与帮助<svg><use href="#chevron-down"/></svg></summary>
+            <p class="facts" style="font-size:13px;line-height:1.9;margin-bottom:12px">空格 暂停或继续<br>I 打开或关闭面板<br>F 或双击 全屏<br>↑ ↓ 音量<br>⌘ / Ctrl + L 粘贴链接<br>M 静音<br>Esc 关闭面板</p>
+          </details>
+        </div>
+      </section>
+    </aside>
+    <div class="undo" id="undo" role="status"><span></span><button>撤销</button></div>
+  </div>
+</main>
+<footer class="tip" id="tip"></footer>
+
+<script>
+const $ = id => document.getElementById(id), app = $("app");
+const icon = n => `<svg aria-hidden="true"><use href="#${n}"/></svg>`;
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/* ---------- 示例数据 ---------- */
+const rooms = [
+  { id: "r1", name: "深夜唱片室", title: "黑胶试听", site: "Bilibili", live: false, c: "#6b5a8e" },
+  { id: "r2", name: "港口慢直播", title: "海边固定机位", site: "虎牙", live: false, c: "#3f6f86" },
+  { id: "r3", name: "老番茄电台", title: "周末杂谈，聊聊最近玩的独立游戏", site: "Bilibili", live: true, c: "#b05a45", sky: "linear-gradient(170deg,#2c2347,#b0566a 60%,#f0a86c)", far: "#4a2c4e", near: "#26182f" },
+  { id: "r4", name: "山间慢行", title: "远山散步", site: "Bilibili", live: true, c: "#4d7a5c", sky: "linear-gradient(175deg,#5f899b,#eed5a8 78%)", far: "#5d6f68", near: "#303d38" },
+  { id: "r5", name: "雨夜书房", title: "陪你读完这一章", site: "斗鱼", live: true, c: "#5a6a9a", flaky: true, sky: "linear-gradient(175deg,#0f1c2e,#38567a 80%)", far: "#1d3048", near: "#0c1524" },
+];
+const areas = ["日本", "中国", "英国", "法国", "德国", "卡塔尔", "韩国", "新加坡"], langs = ["日语", "汉语", "英语", "法语", "德语", "英语", "英语", "英语"];
+const tvBase = ["NHK World", "CCTV-13 新闻", "BBC News", "France 24", "DW", "Al Jazeera English", "Arirang TV", "CNA"];
+const kinds = ["新闻", "纪录片", "音乐", "体育"];
+const tv = Array.from({ length: 40 }, (_, i) => {
+  const a = i % 8, k = i < 8 ? "新闻" : kinds[(i * 3 + 1) % 4], h = (i * 47) % 360;
+  return { id: "t" + i, tv: true, live: true, name: i < 8 ? tvBase[i] : `${areas[a]}${k} ${Math.floor(i / 8) + 1} 台`, area: areas[a], lang: langs[a], kind: k, c: `hsl(${h} 28% 40%)`,
+    sky: `linear-gradient(165deg,hsl(${h} 35% 28%),hsl(${(h + 50) % 360} 45% 68%))`, far: `hsl(${h} 22% 34%)`, near: `hsl(${h} 25% 18%)` };
+});
+const all = () => [...rooms, ...tv, ...extra];
+let extra = [];
+const find = id => all().find(x => x.id === id);
+const sub = x => x.tv ? `${x.area}，${x.lang}` : `${x.title}`;
+
+/* ---------- 状态 ---------- */
+const QUALITY = ["原画", "蓝光", "超清"], LINE = ["线路 1", "线路 2"], RATE = { 原画: 8.2, 蓝光: 4, 超清: 2 };
+let favs, current, phase, tab, quality, line, timer, undoTimer, hideTimer, scene, menu = null, failed = new Set(), volume = 80, muted = false, stats = false;
+const has = c => app.classList.contains(c), isOpen = () => has("open"), touch = () => has("phone") || has("land"), pinned = () => has("pinned") && has("desktop");
+
+function setPhase(p) {
+  phase = p; app.dataset.phase = p; openMenu(null);
+  const n = $("notice"), name = current ? esc(current.name) : "";
+  const other = isOpen() ? "" : '<button class="btn" data-act="other">看别的</button>';
+  const views = {
+    offline: `<h2>${name}还没开播</h2><p>开播后会自动播放</p><div class="acts">${other}</div>`,
+    error: `<h2>${name}连接失败</h2><p>平台暂时没有响应，稍后会自动再试</p><div class="acts"><button class="btn main" data-act="retry">立即重试</button>${other}</div>`,
+  };
+  n.hidden = !views[p]; n.innerHTML = views[p] || "";
+  $("lobby").hidden = p !== "idle"; $("strip").hidden = p !== "recover";
+  $("bar").hidden = ["offline", "error"].includes(p);
+  if (current?.sky) for (const v of ["sky", "far", "near"]) $("video").style.setProperty("--" + v, current[v]);
+  render(); wake();
+}
+function play(id, instant) {
+  clearTimeout(timer); current = find(id); quality = QUALITY[0]; line = LINE[0];
+  if (instant) return setPhase(current.live ? "playing" : "offline");
+  setPhase("connecting");
+  if (touch()) setOpen(false);
+  connect();
+}
+function connect(ms = 800) {
+  const c = current; clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (!c.live) return setPhase("offline");
+    if (c.flaky && !failed.has(c.id)) { failed.add(c.id); return setPhase("error"); }
+    setPhase("playing");
+  }, ms);
+}
+const retry = () => { setPhase("connecting"); connect(); };
+const togglePause = () => { if (phase === "playing") setPhase("paused"); else if (phase === "paused") setPhase("playing"); };
+
+/* 控制层显隐：播放中 2.5 秒无操作就隐藏；暂停、中断、连接中、菜单打开时保留 */
+function held() {
+  return phase !== "playing" || menu || (has("phone") && isOpen()) || $("bar").matches(":hover") || $("hud").contains(document.activeElement) && document.activeElement.matches(":focus-visible");
+}
+function wake() {
+  clearTimeout(hideTimer);
+  if (phase === "idle") return app.classList.remove("hud-on");
+  app.classList.add("hud-on");
+  hideTimer = setTimeout(function tick() { if (held()) hideTimer = setTimeout(tick, 800); else app.classList.remove("hud-on"); }, 2500);
+}
+function openMenu(m) {
+  const was = menu; menu = m;
+  for (const k of ["quality", "line"]) { $("m-" + k).hidden = k !== m; $("b-" + k).setAttribute("aria-expanded", k === m); }
+  if (m) { ($("m-" + m).querySelector('[aria-checked="true"]') || $("m-" + m).firstElementChild).focus({ preventScroll: true }); wake(); }
+  else if (was && $("m-" + was).contains(document.activeElement)) $("b-" + was).focus({ preventScroll: true });
+}
+function setOpen(on) {
+  app.classList.toggle("open", on); $("panel").inert = !on;
+  $("gear").setAttribute("aria-expanded", on); $("gear").setAttribute("aria-label", on ? "关闭选台面板" : "打开选台面板");
+  if (!on) { if ($("panel").contains(document.activeElement)) $("gear").focus({ preventScroll: true }); showSettings(false); }
+  if (["offline", "error"].includes(phase)) setPhase(phase); else wake();
+}
+function setPinned(on) { app.classList.toggle("pinned", on); renderPin(); }
+function renderPin() {
+  const on = has("pinned"), t = on ? "取消固定，面板浮在画面上" : "固定面板，画面让到左边";
+  $("pin").innerHTML = icon(on ? "pin-angle-fill" : "pin-angle"); $("pin").classList.toggle("on", on);
+  $("pin").setAttribute("aria-pressed", on); $("pin").setAttribute("aria-label", "固定面板"); $("pin").title = t;
+}
+function showSettings(on) { $("watch").inert = on; $("settings").inert = !on; }
+function setVolume(v, m) {
+  volume = Math.min(100, Math.max(0, v)); muted = m; const off = muted || !volume;
+  $("vol").value = off ? 0 : volume; $("mute").innerHTML = icon(off ? "volume-mute-fill" : "volume-up-fill");
+  $("mute").setAttribute("aria-label", off ? "恢复声音" : "静音"); $("mute").title = off ? "恢复声音" : "静音";
+}
+function setStats(on) { stats = on; $("b-stats").classList.toggle("on", on); $("b-stats").setAttribute("aria-pressed", on); renderStats(); }
+function renderStats() {
+  $("stats").hidden = !stats || !["playing", "paused"].includes(phase); if ($("stats").hidden) return;
+  const r = (RATE[quality] + Math.random() * .4 - .2).toFixed(1), b = (3.9 + Math.random() * .4).toFixed(1);
+  $("stats").innerHTML = [["画面", { 原画: "1920 × 1080", 蓝光: "1920 × 1080", 超清: "1280 × 720" }[quality]], ["帧率", "60"], ["码率", r + " Mbps"], ["缓冲", b + " 秒"]].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
+}
+setInterval(() => { if (phase === "playing") renderStats(); }, 1000);
+
+/* ---------- 列表 ---------- */
+const stateOf = x => x.id !== current?.id ? "" : { playing: "正在看", connecting: "正在连接", paused: "已暂停", offline: "等待开播", error: "连接失败", recover: "正在重连" }[phase] || "";
+function row(x) {
+  const on = favs.includes(x.id), cur = x.id === current?.id, t = (on ? "取消收藏" : "收藏") + esc(x.name);
+  return `<div class="row ${cur ? "current" : ""} ${x.live ? "" : "off"}"><button class="go" data-play="${x.id}" ${cur ? 'aria-current="true"' : ""}>
+    <span class="face ${x.tv ? "tv" : x.live ? "live" : ""}" style="--c:${x.c}">${x.tv ? icon("tv") : esc(x.name[0])}</span>
+    <span class="who"><span class="name">${esc(x.name)}</span><span class="sub">${esc(sub(x))}</span></span><span class="state">${stateOf(x)}</span></button>
+    <button class="mark ${on ? "on" : ""}" data-mark="${x.id}" aria-pressed="${on}" aria-label="${t}" title="${on ? "取消收藏" : "收藏"}">${icon(on ? "bookmark-fill" : "bookmark")}</button></div>`;
+}
+function setHTML(el, html) {
+  if (el.dataset.html === html) return;
+  const f = el.contains(document.activeElement) ? document.activeElement : null, key = f && (f.dataset.play ? `[data-play="${f.dataset.play}"]` : f.dataset.mark ? `[data-mark="${f.dataset.mark}"]` : ""), top = el.scrollTop;
+  el.innerHTML = html; el.dataset.html = html; el.scrollTop = top;
+  if (key) el.querySelector(key)?.focus({ preventScroll: true });
+}
+const group = (name, list) => list.length ? `<div class="group">${name}</div>${list.map(row).join("")}` : "";
+const hosts = { "bilibili.com": "Bilibili", "huya.com": "虎牙", "douyu.com": "斗鱼", "douyin.com": "抖音", "twitch.tv": "Twitch", "cctv.com": "央视" };
+/* 首页和面板共用同一套搜索结果 */
+function results(raw, limit = 99) {
+  const q = raw.toLowerCase();
+  if (/^https?:|\w\.(com|tv|cn)\b/.test(q)) {
+    const host = Object.keys(hosts).find(h => q.includes(h)), no = q.replace(/[?#].*/, "").match(/([\w-]+)\/?$/)?.[1];
+    if (!host || !no || !q.includes("/" + no) || q.replace(/\/$/, "").endsWith(host)) return `<div class="empty">认不出这个直播间。请粘贴房间页的完整链接，支持虎牙、Bilibili、斗鱼、抖音、Twitch 和央视。</div>`;
+    const saved = favs.includes("x" + no), d = `data-no="${esc(no)}" data-site="${hosts[host]}"`;
+    return `<div class="link-card"><b>${hosts[host]} 直播间 ${esc(no)}</b><p>链接可以播放</p><div class="acts"><button class="btn main" data-link="play" ${d}>${icon("play-fill")}播放</button><button class="btn" data-link="save" ${d}>${icon(saved ? "bookmark-fill" : "bookmark")}${saved ? "已收藏" : "收藏"}</button></div></div>`;
+  }
+  const hit = x => (x.name + sub(x) + (x.site || "") + (x.kind || "")).toLowerCase().includes(q);
+  return group("收藏", favs.map(find).filter(hit).slice(0, limit)) + group("电视", tv.filter(x => hit(x) && !favs.includes(x.id)).slice(0, limit))
+    || `<div class="empty">没有找到“${esc(raw)}”。换个名字试试，或直接粘贴直播间链接。</div>`;
+}
+function render() {
+  const mine = favs.map(find), live = mine.filter(x => x.live), off = mine.filter(x => !x.live);
+  if (current) {
+    const s = favs.includes(current.id), c = current, who = c.tv ? sub(c) : `${c.name}，${c.site}`;
+    $("now-title").textContent = c.tv ? c.name : c.title;
+    $("now-sub").textContent = { connecting: "正在连接", recover: "正在重连", paused: "已暂停" }[phase] || who;
+    $("save-now").innerHTML = icon(s ? "bookmark-fill" : "bookmark"); $("save-now").classList.toggle("on", s);
+    $("save-now").setAttribute("aria-pressed", s); $("save-now").setAttribute("aria-label", s ? "取消收藏当前直播" : "收藏当前直播"); $("save-now").title = s ? "取消收藏" : "收藏";
+    const paused = phase === "paused";
+    $("pause").innerHTML = icon(paused ? "play-fill" : "pause-fill"); $("pause").setAttribute("aria-label", paused ? "继续播放" : "暂停"); $("pause").title = paused ? "继续播放" : "暂停";
+    for (const b of ["pause", "b-quality", "b-line"]) $(b).disabled = !["playing", "paused"].includes(phase);
+    const item = (k, v, now) => `<button role="menuitemradio" aria-checked="${v === now}" data-${k}="${v}">${v}${icon("check-lg")}</button>`;
+    $("b-quality").innerHTML = quality + icon("chevron-down"); $("b-line").innerHTML = line + icon("chevron-down");
+    $("m-quality").innerHTML = (c.tv ? ["原画"] : QUALITY).map(v => item("quality", v, quality)).join("");
+    $("m-line").innerHTML = LINE.map(v => item("line", v, line)).join("") + `<div class="sep"><button role="menuitem" data-reload>重新连接${icon("arrow-clockwise")}</button></div>`;
+  }
+  const raw = $("q").value.trim(), searching = !!raw;
+  $("clear").hidden = !searching; $("tabs").style.display = searching ? "none" : "";
+  $("filters").hidden = searching || tab !== "tv";
+  $("list-fav").hidden = searching || tab !== "fav"; $("list-tv").hidden = searching || tab !== "tv"; $("list-find").hidden = !searching;
+  document.querySelectorAll("[data-tab]").forEach(b => { b.setAttribute("aria-selected", b.dataset.tab === tab); b.tabIndex = b.dataset.tab === tab ? 0 : -1; });
+  setHTML($("list-fav"), group("现在能看", live) + group("未开播", off)
+    || `<div class="empty">收藏还是空的。粘贴链接后可以直接收藏，也可以在电视里挑频道。<br><button class="btn" data-go-tv>看看电视频道</button></div>`);
+  const [a, l, k] = ["f-area", "f-lang", "f-kind"].map(i => $(i).value);
+  setHTML($("list-tv"), tv.filter(x => (!a || x.area === a) && (!l || x.lang === l) && (!k || x.kind === k)).map(row).join("")
+    || `<div class="empty">没有符合条件的频道。<br><button class="btn" data-reset>清除筛选</button></div>`);
+  if (searching) setHTML($("list-find"), results(raw));
+  const raw2 = $("q2").value.trim(); $("clear2").hidden = !raw2;
+  setHTML($("lobby-list"), raw2 ? results(raw2, 4) : live.length
+    ? `<div class="head">收藏里现在能看的<button data-browse="fav">全部收藏</button></div>${live.slice(0, 4).map(row).join("")}`
+    : `<div class="head">或者先看看电视<button data-browse="tv">全部频道</button></div>${tv.slice(0, 4).map(row).join("")}`);
+  renderStats();
+}
+function setTab(t, focus) { tab = t; render(); if (focus) document.querySelector(`[data-tab="${t}"]`).focus(); }
+function say(text, undo) {
+  const u = $("undo"); u.children[0].textContent = text; u.children[1].hidden = !undo;
+  u.children[1].onclick = () => { undo(); u.classList.remove("on"); render(); };
+  u.classList.add("on"); clearTimeout(undoTimer); undoTimer = setTimeout(() => u.classList.remove("on"), 4000);
+}
+function mark(id) {
+  const before = [...favs], x = find(id);
+  if (favs.includes(id)) { favs = favs.filter(f => f !== id); say(`已取消收藏${x.name}`, () => { favs = before; }); }
+  else { favs = [...favs, id]; say(`已收藏${x.name}`); }
+  render();
+}
+function linkRoom(no, site) {
+  const id = "x" + no;
+  if (!find(id)) extra.push({ id, name: `${site} ${no}`, title: `直播间 ${no}`, site, live: true, c: "#7a6a4a", sky: "linear-gradient(170deg,#3d4a3a,#d8c48e 80%)", far: "#566048", near: "#2c3324" });
+  return id;
+}
+
+/* ---------- 事件 ---------- */
+$("gear").onclick = () => setOpen(!isOpen());
+$("stage").onclick = () => {
+  if (menu) return openMenu(null);
+  if (isOpen() && !pinned()) return setOpen(false);
+  if (touch() && has("hud-on") && phase === "playing") { clearTimeout(hideTimer); app.classList.remove("hud-on"); } else wake();
+};
+$("stage").ondblclick = () => { if (!touch()) $("full").click(); };
+$("notice").onclick = e => {
+  const act = e.target.closest("[data-act]")?.dataset.act;
+  if (act === "retry") retry();
+  else if (act === "other") { tab = "fav"; $("q").value = ""; setOpen(true); render(); }
+  else if (isOpen() && !pinned()) setOpen(false);
+};
+$("retry").onclick = retry;
+$("pause").onclick = togglePause;
+$("mute").onclick = () => setVolume(volume || 50, !(muted || !volume));
+$("vol").oninput = e => { setVolume(+e.target.value, false); wake(); };
+$("b-stats").onclick = () => setStats(!stats);
+$("full").onclick = () => say("这里会切换全屏（原型不执行）");
+$("save-now").onclick = () => mark(current.id);
+for (const k of ["quality", "line"]) {
+  $("b-" + k).onclick = () => openMenu(menu === k ? null : k);
+  $("m-" + k).onclick = e => {
+    const d = e.target.closest("button")?.dataset; if (!d) return;
+    if (d.quality) quality = d.quality; if (d.line) line = d.line;
+    openMenu(null); setPhase("connecting"); connect(500);
+  };
+  $("m-" + k).onkeydown = e => {
+    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return; e.preventDefault(); e.stopPropagation();
+    const b = [...$("m-" + k).querySelectorAll("button")]; b[(b.indexOf(document.activeElement) + (e.key === "ArrowDown" ? 1 : -1) + b.length) % b.length].focus();
+  };
+}
+function listClick(e) {
+  const b = e.target.closest("button"); if (!b) return; const d = b.dataset;
+  if (d.play) { if (d.play !== current?.id || ["error", "recover"].includes(phase)) play(d.play); else if (phase === "paused") togglePause(); else if (touch()) setOpen(false); }
+  else if (d.mark) mark(d.mark);
+  else if (d.tab) setTab(d.tab);
+  else if (d.browse) { $("q").value = ""; tab = d.browse; setOpen(true); render(); }
+  else if ("goTv" in d) setTab("tv", true);
+  else if ("reset" in d) { ["f-area", "f-lang", "f-kind"].forEach(i => { $(i).value = ""; }); render(); }
+  else if (d.link) { const id = linkRoom(d.no, d.site); if (d.link === "play") { $("q").value = $("q2").value = ""; play(id); } else mark(id); }
+  else if (d.stub) say(`${d.stub}（原型不执行）`);
+  else if (d.p) { app.dataset.palette = d.p; document.querySelectorAll("[data-p]").forEach(x => x.setAttribute("aria-pressed", x === b)); }
+}
+$("panel").addEventListener("click", listClick); $("lobby").addEventListener("click", listClick);
+$("pin").onclick = () => setPinned(!has("pinned"));
+$("tabs").onkeydown = e => { if (["ArrowLeft", "ArrowRight"].includes(e.key)) { e.preventDefault(); setTab(tab === "fav" ? "tv" : "fav", true); } };
+for (const [q, clear, list] of [["q", "clear", "list-find"], ["q2", "clear2", "lobby-list"]]) {
+  $(q).oninput = render;
+  $(q).onkeydown = e => { if (e.key === "Enter" && !e.isComposing && $(q).value.trim()) $(list).querySelector('[data-link="play"], .go')?.click(); };
+  $(clear).onclick = () => { $(q).value = ""; render(); $(q).focus(); };
+}
+$("to-settings").onclick = () => { showSettings(true); $("from-settings").focus({ preventScroll: true }); };
+$("from-settings").onclick = () => { showSettings(false); $("to-settings").focus({ preventScroll: true }); };
+$("glass").oninput = e => { app.style.setProperty("--glass", 1 - e.target.value / 100); $("glass-out").value = e.target.value + "%"; };
+$("idle").oninput = e => { app.style.setProperty("--idle", e.target.value / 100); $("idle-out").value = e.target.value + "%"; };
+for (const [id, label, key] of [["f-area", "全部地区", "area"], ["f-lang", "全部语言", "lang"], ["f-kind", "全部分类", "kind"]]) {
+  $(id).innerHTML = `<option value="">${label}</option>` + [...new Set(tv.map(x => x[key]))].map(v => `<option>${v}</option>`).join(""); $(id).onchange = render;
+}
+app.addEventListener("pointermove", e => { if (!touch() && !e.target.closest(".panel")) wake(); });
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "l") {
+    e.preventDefault(); const lobby = phase === "idle" && !isOpen();
+    if (!lobby) { setOpen(true); showSettings(false); }
+    const i = $(lobby ? "q2" : "q"); i.focus(); i.select(); return;
+  }
+  if (e.isComposing) return;
+  if (e.key === "Escape") {
+    if (menu) openMenu(null);
+    else if (!isOpen()) { if ($("q2").value && phase === "idle") $("clear2").click(); }
+    else if (!$("settings").inert) $("from-settings").click(); else if ($("q").value) $("clear").click(); else setOpen(false);
+    return;
+  }
+  if (e.target.closest("input, select, summary") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const key = e.key.toLowerCase();
+  if (e.code === "Space") { if (e.target.closest("button")) return; e.preventDefault(); togglePause(); }
+  else if (key === "i") setOpen(!isOpen());
+  else if (key === "m") { $("mute").click(); wake(); }
+  else if (key === "f") $("full").click();
+  else if (key === "arrowup" || key === "arrowdown") { if (e.target.closest("button")) return; e.preventDefault(); setVolume((muted ? 0 : volume) + (key === "arrowup" ? 5 : -5), false); wake(); }
+});
+
+/* ---------- 审阅控制 ---------- */
+const scenes = {
+  watch: ["正在播放", "动一下鼠标，控制条出现，几秒后自动隐藏。点齿轮选台，面板里的图钉可以固定面板。"],
+  first: ["首次打开", "试着粘贴 https://live.bilibili.com/5050，或直接点一个频道。"],
+  recover: ["画面中断", "还有画面时，只在控制条上方提示。"],
+  error: ["连接失败", "完全没有画面时，提示放在中间。点「立即重试」会连上。"],
+  offline: ["未开播", "点「看别的」会打开选台面板，能看的排在前面。"],
+  paused: ["已暂停", "暂停时控制条一直显示。按空格或点播放键继续。"],
+};
+const touchTip = "点一下画面，控制条出现或隐藏。点齿轮选台，选完面板自动收起。";
+function setScene(s) {
+  clearTimeout(timer); scene = s; extra = []; failed = new Set(); tab = "fav"; $("q").value = $("q2").value = ""; $("undo").classList.remove("on");
+  favs = s === "first" ? [] : ["r1", "r2", "r3", "r4", "r5", "t0"]; current = null; phase = "idle";
+  ["f-area", "f-lang", "f-kind"].forEach(i => { $(i).value = ""; }); setPinned(false); setStats(false); setOpen(false);
+  if (s === "first") setPhase("idle");
+  else if (s === "offline") play("r1", true);
+  else if (s === "error") { play("r5", true); failed.add("r5"); setPhase("error"); }
+  else { play("r4", true); if (s !== "watch") setPhase(s); }
+  $("tip").textContent = s === "watch" && touch() ? touchTip : scenes[s][1]; press("pick-scene", s);
+}
+function setDevice(d) {
+  app.classList.remove("desktop", "phone", "land", "wide"); app.classList.add(d); if (d !== "phone") app.classList.add("wide");
+  fit(); press("pick-device", d); if (scene) setScene(scene);
+}
+function press(id, v) { $(id).querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === v)); }
+function fit() {
+  const b = $("bench"), s = Math.min(1, (b.clientWidth - 24) / app.offsetWidth, (b.clientHeight - 24) / app.offsetHeight);
+  app.style.transform = `scale(${s}) translate(-50%, -50%)`;
+}
+const addPick = (id, list, fn) => list.forEach(([v, t]) => { const b = document.createElement("button"); b.textContent = t; b.dataset.v = v; b.onclick = () => fn(v); $(id).append(b); });
+addPick("pick-device", [["desktop", "桌面"], ["phone", "手机竖屏"], ["land", "手机横屏"]], setDevice);
+addPick("pick-scene", Object.entries(scenes).map(([v, t]) => [v, t[0]]), setScene);
+addEventListener("resize", fit);
+setVolume(80, false);
+setDevice(innerWidth < 600 ? "phone" : "desktop"); setScene("watch");
+</script>
+</body>
+</html>

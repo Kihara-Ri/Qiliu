@@ -1,0 +1,789 @@
+{
+  "sampleColumns": [
+    "sampleIndex",
+    "phase",
+    "mediaTimeSeconds",
+    "totalFrames",
+    "droppedFrames",
+    "width",
+    "height"
+  ],
+  "chrome-new": [
+    {
+      "source": "www.huya.com/660000",
+      "startedUTC": "2026-12-23T16:08:09.624Z",
+      "selections": [
+        "huya true 蓝光10M HS"
+      ],
+      "events": [],
+      "samples": [
+        [1, "connecting", 0.0, 0, 0, 0, 0],
+        [2, "playing", 0.36, 23, 0, 1920, 1080],
+        [3, "playing", 1.36, 84, 0, 1920, 1080],
+        [4, "playing", 2.36, 144, 0, 1920, 1080],
+        [5, "playing", 3.37, 205, 0, 1920, 1080],
+        [6, "playing", 4.38, 265, 0, 1920, 1080],
+        [7, "playing", 5.39, 326, 0, 1920, 1080],
+        [8, "playing", 6.4, 386, 0, 1920, 1080],
+        [9, "playing", 7.41, 447, 0, 1920, 1080],
+        [10, "playing", 8.42, 507, 0, 1920, 1080],
+        [11, "playing", 9.42, 568, 0, 1920, 1080],
+        [12, "playing", 10.43, 628, 0, 1920, 1080]
+      ],
+      "passed": true,
+      "firstSample": 2,
+      "mediaSeconds": 10.07,
+      "frames": 605,
+      "dropped": 0
+    },
+    {
+      "source": "live.bilibili.com/22907643",
+      "startedUTC": "2026-12-23T16:08:21.747Z",
+      "selections": [
+        "bilibili true 超清 · QN 250 ov-gotcha07 · FLV"
+      ],
+      "events": [],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "connecting", 0.0, 0, 0, 0, 0],
+        [3, "playing", 0.68, 20, 0, 1280, 720],
+        [4, "playing", 1.68, 52, 1, 1280, 720],
+        [5, "playing", 2.69, 83, 1, 1280, 720],
+        [6, "playing", 3.69, 114, 2, 1280, 720],
+        [7, "playing", 4.7, 145, 2, 1280, 720],
+        [8, "playing", 5.7, 177, 3, 1280, 720],
+        [9, "playing", 6.71, 207, 3, 1280, 720],
+        [10, "playing", 7.71, 239, 4, 1280, 720],
+        [11, "playing", 8.71, 270, 4, 1280, 720],
+        [12, "playing", 9.72, 301, 5, 1280, 720],
+        [13, "playing", 10.72, 332, 5, 1280, 720]
+      ],
+      "passed": true,
+      "firstSample": 3,
+      "mediaSeconds": 10.04,
+      "frames": 312,
+      "dropped": 5
+    },
+    {
+      "source": "www.douyu.com/9999",
+      "startedUTC": "2026-12-23T16:08:34.817Z",
+      "selections": [
+        "douyu true 蓝光4M 线路1"
+      ],
+      "events": [],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "playing", 0.72, 24, 0, 1920, 1080],
+        [3, "playing", 1.72, 54, 0, 1920, 1080],
+        [4, "playing", 2.73, 85, 0, 1920, 1080],
+        [5, "playing", 3.75, 115, 0, 1920, 1080],
+        [6, "playing", 4.76, 145, 0, 1920, 1080],
+        [7, "playing", 5.76, 176, 0, 1920, 1080],
+        [8, "playing", 6.77, 206, 0, 1920, 1080],
+        [9, "playing", 7.78, 236, 0, 1920, 1080],
+        [10, "playing", 8.79, 266, 0, 1920, 1080],
+        [11, "playing", 9.79, 297, 0, 1920, 1080],
+        [12, "playing", 10.8, 327, 0, 1920, 1080]
+      ],
+      "passed": true,
+      "firstSample": 2,
+      "mediaSeconds": 10.08,
+      "frames": 303,
+      "dropped": 0
+    },
+    {
+      "source": "live.douyin.com/20064733164",
+      "startedUTC": "2026-12-23T16:08:46.911Z",
+      "selections": [
+        "douyin true 原画 线路 1 · FLV"
+      ],
+      "events": [],
+      "samples": [
+        [1, "connecting", 0.0, 0, 0, 0, 0],
+        [2, "playing", 0.44, 11, 0, 1088, 1920],
+        [3, "playing", 1.45, 33, 0, 1088, 1920],
+        [4, "playing", 2.45, 55, 0, 1088, 1920],
+        [5, "playing", 3.45, 77, 0, 1088, 1920],
+        [6, "playing", 4.46, 99, 0, 1088, 1920],
+        [7, "playing", 5.46, 121, 0, 1088, 1920],
+        [8, "playing", 6.47, 144, 0, 1088, 1920],
+        [9, "playing", 7.47, 166, 0, 1088, 1920],
+        [10, "playing", 8.47, 188, 0, 1088, 1920],
+        [11, "playing", 9.48, 210, 0, 1088, 1920],
+        [12, "playing", 10.48, 231, 0, 1088, 1920]
+      ],
+      "passed": true,
+      "firstSample": 2,
+      "mediaSeconds": 10.04,
+      "frames": 220,
+      "dropped": 0
+    },
+    {
+      "source": "tv.cctv.com/live/cctv1/",
+      "startedUTC": "2026-12-23T16:08:58.966Z",
+      "selections": [
+        "cctv true 1080P 线路 1 · 腾讯云 CDN",
+        "cctv true 1080P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "bufferAddCodecError",
+        "REBUILD"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "resolving", 0.0, 0, 0, 0, 0],
+        [3, "resolving", 0.0, 0, 0, 0, 0],
+        [4, "resolving", 0.0, 0, 0, 0, 0],
+        [5, "resolving", 0.0, 0, 0, 0, 0],
+        [6, "resolving", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "connecting", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "connecting", 0.0, 0, 0, 0, 0],
+        [16, "connecting", 0.0, 0, 0, 0, 0],
+        [17, "connecting", 0.0, 0, 0, 0, 0],
+        [18, "connecting", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0],
+        [22, "connecting", 0.0, 0, 0, 0, 0],
+        [23, "connecting", 0.0, 0, 0, 0, 0],
+        [24, "connecting", 0.0, 0, 0, 0, 0],
+        [25, "connecting", 0.0, 0, 0, 0, 0],
+        [26, "connecting", 0.0, 0, 0, 0, 0],
+        [27, "connecting", 0.0, 0, 0, 0, 0],
+        [28, "connecting", 0.0, 0, 0, 0, 0],
+        [29, "resolving", 0.0, 0, 0, 0, 0],
+        [30, "resolving", 0.0, 0, 0, 0, 0],
+        [31, "resolving", 0.0, 0, 0, 0, 0],
+        [32, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    },
+    {
+      "source": "www.twitch.tv/otplol_",
+      "startedUTC": "2026-12-23T16:09:31.129Z",
+      "selections": [
+        "twitch true 1080p60 线路 1 · HLS"
+      ],
+      "events": [],
+      "samples": [
+        [1, "connecting", 0.0, 0, 0, 0, 0],
+        [2, "playing", 12.31, 23, 0, 1920, 1080],
+        [3, "playing", 13.31, 84, 0, 1920, 1080],
+        [4, "playing", 14.32, 144, 0, 1920, 1080],
+        [5, "playing", 15.32, 205, 0, 1920, 1080],
+        [6, "playing", 16.32, 265, 0, 1920, 1080],
+        [7, "playing", 17.33, 325, 0, 1920, 1080],
+        [8, "playing", 18.33, 385, 0, 1920, 1080],
+        [9, "playing", 19.33, 445, 0, 1920, 1080],
+        [10, "playing", 20.34, 506, 0, 1920, 1080],
+        [11, "playing", 21.34, 566, 0, 1920, 1080],
+        [12, "playing", 22.35, 626, 0, 1920, 1080]
+      ],
+      "passed": true,
+      "firstSample": 2,
+      "mediaSeconds": 10.04,
+      "frames": 603,
+      "dropped": 0
+    },
+    {
+      "source": "iptv://channel/NHKWorldJapan.jp",
+      "startedUTC": "2026-12-23T16:09:43.182Z",
+      "selections": [
+        "iptv true 1080p 线路 1 · 1080p",
+        "iptv true 1080p 线路 1 · 1080p",
+        "iptv true 720p 线路 2 · 720p"
+      ],
+      "events": [
+        "IPTV HTTP 502",
+        "REBUILD",
+        "IPTV HTTP 502",
+        "REBUILD"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "recovering", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "playing", 0.73, 26, 0, 640, 360],
+        [8, "playing", 1.74, 56, 0, 640, 360],
+        [9, "playing", 2.75, 86, 0, 640, 360],
+        [10, "playing", 3.75, 116, 0, 640, 360],
+        [11, "playing", 4.76, 146, 0, 640, 360],
+        [12, "playing", 5.76, 176, 0, 640, 360],
+        [13, "playing", 6.77, 206, 0, 640, 360],
+        [14, "playing", 7.77, 237, 0, 640, 360],
+        [15, "playing", 8.78, 267, 0, 640, 360],
+        [16, "playing", 9.78, 297, 0, 640, 360],
+        [17, "playing", 10.79, 327, 0, 640, 360]
+      ],
+      "passed": true,
+      "firstSample": 7,
+      "mediaSeconds": 10.06,
+      "frames": 301,
+      "dropped": 0
+    }
+  ],
+  "chrome-old": [
+    {
+      "source": "www.huya.com/660000",
+      "startedUTC": "2026-12-23T16:09:25.683Z",
+      "selections": [
+        "huya true 蓝光10M HS",
+        "huya true 蓝光10M HS"
+      ],
+      "events": [
+        "flv-boundary"
+      ],
+      "samples": [
+        [1, "connecting", 0.0, 0, 0, 0, 0],
+        [2, "connecting", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "connecting", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.05, 0, 0, 1920, 1080],
+        [13, "playing", 0.89, 55, 0, 1920, 1080],
+        [14, "playing", 1.89, 116, 0, 1920, 1080],
+        [15, "playing", 2.89, 176, 0, 1920, 1080],
+        [16, "playing", 3.9, 235, 0, 1920, 1080],
+        [17, "playing", 4.9, 295, 16, 1920, 1080],
+        [18, "playing", 5.9, 356, 16, 1920, 1080],
+        [19, "playing", 6.91, 416, 16, 1920, 1080],
+        [20, "playing", 7.91, 476, 16, 1920, 1080],
+        [21, "playing", 8.92, 536, 16, 1920, 1080],
+        [22, "playing", 9.93, 597, 16, 1920, 1080],
+        [23, "playing", 10.93, 657, 16, 1920, 1080]
+      ],
+      "passed": true,
+      "firstSample": 13,
+      "mediaSeconds": 10.04,
+      "frames": 602,
+      "dropped": 16
+    },
+    {
+      "source": "live.bilibili.com/22907643",
+      "startedUTC": "2026-12-23T16:09:48.828Z",
+      "selections": [
+        "bilibili true 超清 · QN 250 ov-gotcha07 · FLV"
+      ],
+      "events": [],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "playing", 0.17, 6, 0, 1280, 720],
+        [3, "playing", 1.18, 37, 0, 1280, 720],
+        [4, "playing", 2.18, 69, 1, 1280, 720],
+        [5, "playing", 3.19, 99, 1, 1280, 720],
+        [6, "playing", 4.2, 131, 7, 1280, 720],
+        [7, "playing", 5.2, 161, 7, 1280, 720],
+        [8, "playing", 6.21, 194, 8, 1280, 720],
+        [9, "playing", 7.21, 224, 8, 1280, 720],
+        [10, "playing", 8.22, 256, 10, 1280, 720],
+        [11, "playing", 9.23, 286, 10, 1280, 720],
+        [12, "playing", 10.23, 318, 12, 1280, 720]
+      ],
+      "passed": true,
+      "firstSample": 2,
+      "mediaSeconds": 10.06,
+      "frames": 312,
+      "dropped": 12
+    },
+    {
+      "source": "www.douyu.com/9999",
+      "startedUTC": "2026-12-23T16:10:00.908Z",
+      "selections": [
+        "douyu true 蓝光4M 线路1"
+      ],
+      "events": [],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "playing", 0.62, 21, 0, 1920, 1080],
+        [3, "playing", 1.63, 51, 0, 1920, 1080],
+        [4, "playing", 2.64, 82, 0, 1920, 1080],
+        [5, "playing", 3.64, 112, 0, 1920, 1080],
+        [6, "playing", 4.65, 142, 0, 1920, 1080],
+        [7, "playing", 5.65, 172, 0, 1920, 1080],
+        [8, "playing", 6.65, 202, 0, 1920, 1080],
+        [9, "playing", 7.66, 232, 0, 1920, 1080],
+        [10, "playing", 8.67, 263, 0, 1920, 1080],
+        [11, "playing", 9.67, 293, 0, 1920, 1080],
+        [12, "playing", 10.68, 323, 0, 1920, 1080]
+      ],
+      "passed": true,
+      "firstSample": 2,
+      "mediaSeconds": 10.06,
+      "frames": 302,
+      "dropped": 0
+    },
+    {
+      "source": "live.douyin.com/20064733164",
+      "startedUTC": "2026-12-23T16:10:12.985Z",
+      "selections": [
+        "douyin true 原画 线路 1 · FLV"
+      ],
+      "events": [],
+      "samples": [
+        [1, "connecting", 0.0, 0, 0, 0, 0],
+        [2, "playing", 0.19, 6, 0, 720, 1272],
+        [3, "playing", 1.19, 28, 0, 720, 1272],
+        [4, "playing", 2.2, 50, 0, 720, 1272],
+        [5, "playing", 3.21, 73, 0, 720, 1272],
+        [6, "playing", 4.21, 95, 0, 720, 1272],
+        [7, "playing", 5.21, 117, 0, 720, 1272],
+        [8, "playing", 6.22, 139, 0, 720, 1272],
+        [9, "playing", 7.22, 161, 0, 720, 1272],
+        [10, "playing", 8.23, 183, 0, 720, 1272],
+        [11, "playing", 9.23, 205, 0, 720, 1272],
+        [12, "playing", 10.24, 227, 0, 720, 1272]
+      ],
+      "passed": true,
+      "firstSample": 2,
+      "mediaSeconds": 10.05,
+      "frames": 221,
+      "dropped": 0
+    },
+    {
+      "source": "tv.cctv.com/live/cctv1/",
+      "startedUTC": "2026-12-23T16:10:25.053Z",
+      "selections": [
+        "cctv true 1080P 线路 1 · 腾讯云 CDN",
+        "cctv true 1080P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "bufferAddCodecError",
+        "REBUILD",
+        "bufferAddCodecError"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "resolving", 0.0, 0, 0, 0, 0],
+        [3, "resolving", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "connecting", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "connecting", 0.0, 0, 0, 0, 0],
+        [16, "connecting", 0.0, 0, 0, 0, 0],
+        [17, "connecting", 0.0, 0, 0, 0, 0],
+        [18, "connecting", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0],
+        [22, "connecting", 0.0, 0, 0, 0, 0],
+        [23, "connecting", 0.0, 0, 0, 0, 0],
+        [24, "connecting", 0.0, 0, 0, 0, 0],
+        [25, "resolving", 0.0, 0, 0, 0, 0],
+        [26, "resolving", 0.0, 0, 0, 0, 0],
+        [27, "resolving", 0.0, 0, 0, 0, 0],
+        [28, "connecting", 0.0, 0, 0, 0, 0],
+        [29, "connecting", 0.0, 0, 0, 0, 0],
+        [30, "connecting", 0.0, 0, 0, 0, 0],
+        [31, "connecting", 0.0, 0, 0, 0, 0],
+        [32, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    },
+    {
+      "source": "www.twitch.tv/otplol_",
+      "startedUTC": "2026-12-23T16:10:57.224Z",
+      "selections": [
+        "twitch true 1080p60 线路 1 · HLS"
+      ],
+      "events": [],
+      "samples": [
+        [1, "connecting", 0.0, 0, 0, 0, 0],
+        [2, "playing", 12.41, 30, 0, 1920, 1080],
+        [3, "playing", 13.41, 90, 0, 1920, 1080],
+        [4, "playing", 14.42, 150, 0, 1920, 1080],
+        [5, "playing", 15.42, 210, 0, 1920, 1080],
+        [6, "playing", 16.43, 271, 0, 1920, 1080],
+        [7, "playing", 17.43, 331, 0, 1920, 1080],
+        [8, "playing", 18.44, 391, 0, 1920, 1080],
+        [9, "playing", 19.44, 452, 0, 1920, 1080],
+        [10, "playing", 20.45, 512, 0, 1920, 1080],
+        [11, "playing", 21.45, 572, 0, 1920, 1080],
+        [12, "playing", 22.46, 632, 0, 1920, 1080]
+      ],
+      "passed": true,
+      "firstSample": 2,
+      "mediaSeconds": 10.05,
+      "frames": 602,
+      "dropped": 0
+    },
+    {
+      "source": "iptv://channel/NHKWorldJapan.jp",
+      "startedUTC": "2026-12-23T16:11:09.285Z",
+      "selections": [
+        "iptv true 1080p 线路 1 · 1080p",
+        "iptv true 1080p 线路 1 · 1080p",
+        "iptv true 720p 线路 2 · 720p"
+      ],
+      "events": [
+        "IPTV HTTP 502",
+        "REBUILD",
+        "IPTV HTTP 502",
+        "REBUILD"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "recovering", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "playing", 0.82, 29, 0, 640, 360],
+        [8, "playing", 1.82, 59, 0, 640, 360],
+        [9, "playing", 2.82, 89, 0, 640, 360],
+        [10, "playing", 3.83, 119, 0, 640, 360],
+        [11, "playing", 4.84, 149, 0, 640, 360],
+        [12, "playing", 5.85, 180, 0, 640, 360],
+        [13, "playing", 6.85, 210, 0, 640, 360],
+        [14, "playing", 7.86, 239, 0, 640, 360],
+        [15, "playing", 8.86, 269, 0, 640, 360],
+        [16, "playing", 9.87, 299, 0, 640, 360],
+        [17, "playing", 10.87, 329, 0, 640, 360]
+      ],
+      "passed": true,
+      "firstSample": 7,
+      "mediaSeconds": 10.05,
+      "frames": 300,
+      "dropped": 0
+    }
+  ],
+  "chrome-cctv": [
+    {
+      "source": "tv.cctv.com/live/cctv13/",
+      "startedUTC": "2026-12-23T16:10:08.109Z",
+      "selections": [
+        "cctv true 1080P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "bufferAddCodecError"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "resolving", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "connecting", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "connecting", 0.0, 0, 0, 0, 0],
+        [16, "connecting", 0.0, 0, 0, 0, 0],
+        [17, "connecting", 0.0, 0, 0, 0, 0],
+        [18, "connecting", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0],
+        [22, "connecting", 0.0, 0, 0, 0, 0],
+        [23, "connecting", 0.0, 0, 0, 0, 0],
+        [24, "connecting", 0.0, 0, 0, 0, 0],
+        [25, "connecting", 0.0, 0, 0, 0, 0],
+        [26, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    },
+    {
+      "source": "tv.cctv.com/live/cctv1/@720",
+      "startedUTC": "2026-12-23T16:10:34.299Z",
+      "selections": [
+        "cctv true 720P 线路 1 · 腾讯云 CDN",
+        "cctv true 720P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "bufferAddCodecError",
+        "REBUILD"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "resolving", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "connecting", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "connecting", 0.0, 0, 0, 0, 0],
+        [16, "connecting", 0.0, 0, 0, 0, 0],
+        [17, "connecting", 0.0, 0, 0, 0, 0],
+        [18, "connecting", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0],
+        [22, "connecting", 0.0, 0, 0, 0, 0],
+        [23, "resolving", 0.0, 0, 0, 0, 0],
+        [24, "resolving", 0.0, 0, 0, 0, 0],
+        [25, "connecting", 0.0, 0, 0, 0, 0],
+        [26, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    },
+    {
+      "source": "tv.cctv.com/live/cctv1/@480",
+      "startedUTC": "2026-12-23T16:11:00.440Z",
+      "selections": [
+        "cctv true 480P 线路 1 · 腾讯云 CDN",
+        "cctv true 480P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "bufferAddCodecError",
+        "REBUILD",
+        "bufferAddCodecError"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "connecting", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "connecting", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "connecting", 0.0, 0, 0, 0, 0],
+        [16, "connecting", 0.0, 0, 0, 0, 0],
+        [17, "connecting", 0.0, 0, 0, 0, 0],
+        [18, "connecting", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0],
+        [22, "resolving", 0.0, 0, 0, 0, 0],
+        [23, "resolving", 0.0, 0, 0, 0, 0],
+        [24, "resolving", 0.0, 0, 0, 0, 0],
+        [25, "resolving", 0.0, 0, 0, 0, 0],
+        [26, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    }
+  ],
+  "codec": [
+    {
+      "source": "tv.cctv.com/live/cctv1/",
+      "startedUTC": "2026-12-23T16:10:32.114Z",
+      "selections": [
+        "cctv true 1080P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e false open",
+        "bufferAddCodecError"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "resolving", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "connecting", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "connecting", 0.0, 0, 0, 0, 0],
+        [16, "connecting", 0.0, 0, 0, 0, 0],
+        [17, "connecting", 0.0, 0, 0, 0, 0],
+        [18, "connecting", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    },
+    {
+      "source": "tv.cctv.com/live/cctv13/@480",
+      "startedUTC": "2026-12-23T16:10:53.254Z",
+      "selections": [
+        "cctv true 480P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021f false open",
+        "bufferAddCodecError"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "resolving", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "connecting", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "connecting", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "connecting", 0.0, 0, 0, 0, 0],
+        [16, "connecting", 0.0, 0, 0, 0, 0],
+        [17, "connecting", 0.0, 0, 0, 0, 0],
+        [18, "connecting", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    }
+  ],
+  "webkit-new": [
+    {
+      "source": "tv.cctv.com/live/cctv1/",
+      "startedUTC": "2026-12-23T16:11:43.052Z",
+      "selections": [
+        "cctv true 1080P 线路 1 · 腾讯云 CDN",
+        "cctv true 1080P 线路 1 · 腾讯云 CDN",
+        "cctv true 1080P 线路 1 · 腾讯云 CDN",
+        "cctv true 1080P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "REBUILD",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "REBUILD",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "REBUILD",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "REBUILD"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "resolving", 0.0, 0, 0, 0, 0],
+        [3, "connecting", 0.0, 0, 0, 0, 0],
+        [4, "connecting", 0.0, 0, 0, 0, 0],
+        [5, "resolving", 0.0, 0, 0, 0, 0],
+        [6, "resolving", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "connecting", 0.0, 0, 0, 0, 0],
+        [9, "connecting", 0.0, 0, 0, 0, 0],
+        [10, "resolving", 0.0, 0, 0, 0, 0],
+        [11, "resolving", 0.0, 0, 0, 0, 0],
+        [12, "resolving", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "connecting", 0.0, 0, 0, 0, 0],
+        [16, "connecting", 0.0, 0, 0, 0, 0],
+        [17, "resolving", 0.0, 0, 0, 0, 0],
+        [18, "resolving", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    }
+  ],
+  "webkit-old": [
+    {
+      "source": "tv.cctv.com/live/cctv1/",
+      "startedUTC": "2026-12-23T16:12:06.620Z",
+      "selections": [
+        "cctv true 1080P 线路 1 · 腾讯云 CDN",
+        "cctv true 1080P 线路 1 · 腾讯云 CDN",
+        "cctv true 1080P 线路 1 · 腾讯云 CDN"
+      ],
+      "events": [
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "REBUILD",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "REBUILD",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "buffer audio/mp4;codecs=mp4a.40.2 true open",
+        "buffer video/mp4;codecs=avc1.64021e true open",
+        "Media failed to decode",
+        "REBUILD"
+      ],
+      "samples": [
+        [1, "resolving", 0.0, 0, 0, 0, 0],
+        [2, "resolving", 0.0, 0, 0, 0, 0],
+        [3, "resolving", 0.0, 0, 0, 0, 0],
+        [4, "resolving", 0.0, 0, 0, 0, 0],
+        [5, "resolving", 0.0, 0, 0, 0, 0],
+        [6, "connecting", 0.0, 0, 0, 0, 0],
+        [7, "connecting", 0.0, 0, 0, 0, 0],
+        [8, "resolving", 0.0, 0, 0, 0, 0],
+        [9, "resolving", 0.0, 0, 0, 0, 0],
+        [10, "resolving", 0.0, 0, 0, 0, 0],
+        [11, "connecting", 0.0, 0, 0, 0, 0],
+        [12, "connecting", 0.0, 0, 0, 0, 0],
+        [13, "connecting", 0.0, 0, 0, 0, 0],
+        [14, "connecting", 0.0, 0, 0, 0, 0],
+        [15, "resolving", 0.0, 0, 0, 0, 0],
+        [16, "resolving", 0.0, 0, 0, 0, 0],
+        [17, "resolving", 0.0, 0, 0, 0, 0],
+        [18, "connecting", 0.0, 0, 0, 0, 0],
+        [19, "connecting", 0.0, 0, 0, 0, 0],
+        [20, "connecting", 0.0, 0, 0, 0, 0],
+        [21, "connecting", 0.0, 0, 0, 0, 0]
+      ],
+      "passed": false
+    }
+  ]
+}

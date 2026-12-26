@@ -26,7 +26,7 @@ const current = {
   lockRoot: lock.packages?.[""]?.version,
   tauri: tauri.version,
   cargo: cargo.match(/^version = "([^"]+)"/m)?.[1],
-  about: index.match(/Qiliu · ([^ ·<]+) · AGPL/)?.[1],
+  about: index.match(/<span>Qiliu ([^<]+)<\/span>/)?.[1],
 };
 
 if (requested === CHECK_FLAG) {
@@ -44,7 +44,7 @@ if (lock.packages?.[""]) lock.packages[""].version = version;
 tauri.version = version;
 
 const nextCargo = cargo.replace(/^version = "[^"]+"/m, `version = "${version}"`);
-const nextIndex = index.replace(/Qiliu · [^ ·<]+ · AGPL/, `Qiliu · ${version} · AGPL`);
+const nextIndex = index.replace(/<span>Qiliu [^<]+<\/span>/, `<span>Qiliu ${version}</span>`);
 
 await Promise.all([
   writeFile(packagePath, `${JSON.stringify(packageJson, null, 2)}\n`),
