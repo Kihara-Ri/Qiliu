@@ -99,12 +99,18 @@ html[data-platform="windows"] .app-shell { --mini-left: 16px }
   .settings-panel, .mini-bar, #live-video, .live-video { transition: none }
 }
 
-/* The control bar sits on the picture: only its surface lets the picture through.
-   Icons, text and the edge stay solid so the controls read clearly whenever they are shown. */
+/* The control bar sits on the picture: a thin, barely tinted surface and no blur, so what is behind stays
+   readable. The solid icons carry their own shadow instead. */
 .hud .control-bar {
-  background: rgb(18 19 21 / 52%); border-color: rgb(255 255 255 / 26%); box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
-  -webkit-backdrop-filter: blur(16px) saturate(130%); backdrop-filter: blur(16px) saturate(130%);
+  bottom: max(10px, env(safe-area-inset-bottom)); padding: 2px 4px; border-radius: 12px; box-shadow: none;
+  background: rgb(18 19 21 / 24%); border-color: rgb(255 255 255 / 20%);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
+}
+.hud .control-bar :is(.bi, .volume-icon, .fs-icon, .volume-slider) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 85%)) }
+@media (pointer: fine) {
+  .hud .control-bar .hud-button { width: 34px; height: 34px; border-radius: 9px }
+  .hud .control-bar :is(.volume-slider, .stream-select) { height: 34px; min-height: 34px }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .hud .control-bar { background: rgb(18 19 21); -webkit-backdrop-filter: none; backdrop-filter: none }
+  .hud .control-bar { background: rgb(18 19 21) }
 }
