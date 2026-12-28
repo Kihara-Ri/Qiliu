@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 横屏与 iPad 的底部玻璃控制条。地方够，线路、播放数据和重连单独放按钮。
+/// 横屏与 iPad 的底部控制条，底板见 HUDSurface。地方够，线路、播放数据和重连单独放按钮。
 struct CinemaControlBar: View {
   @EnvironmentObject var model: Playback
   @Environment(\.qiliuPalette) var palette
@@ -56,8 +56,6 @@ struct CinemaControlBar: View {
     }
     .padding(.horizontal, 8)
     .padding(.vertical, 3)
-    .background(.ultraThinMaterial, in: Capsule())
-    .overlay(Capsule().stroke(palette.line, lineWidth: 1))
-    .shadow(color: .black.opacity(0.45), radius: 16, y: 6)
+    .hudSurface(Capsule())
   }
 }

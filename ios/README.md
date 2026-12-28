@@ -53,7 +53,8 @@ Qiliu/
     Browse/    ChannelBrowser、LobbyView、SearchField、SourceRow、SourceAvatar、FavoriteList、
                TVChannelList、ChannelFilterMenu、SearchResults、AnchorResults、ParsedSourceCard、
                FavoriteStrip、LiveRingAvatar、ChannelTile（含 ChannelGrid）、RegionTag
-    Chrome/    CircleIconButton（齿轮、列表）、DrawerMotion（侧栏开合）、CollapseDrag、PickerGrabber
+    Chrome/    CircleIconButton（齿轮、列表）、DrawerMotion（侧栏开合）、CollapseDrag、PickerGrabber、
+               HUDSurface（视频上的控件底板）、HUDScrim（画面上下遮罩）
     Settings/  PhoneSettingsSheet、PadSettingsModal 及其四个分页、AccountRow、SettingCard
 Shared/
   QiliuTheme.swift            配色令牌，App 与 QiliuLiveActivity 共用
@@ -93,6 +94,8 @@ Shared/
 
 规则：颜色只表达含义。界面代码不再直接写 `Color.white.opacity(...)`、`.black`、`.orange` 或 `.red`；视频本身和遮罩用的纯黑除外。应用固定深色外观。
 
+
+浮在视频上的控件（横屏控制条、播放数据）统一用 `.hudSurface(形状)`：毛玻璃叠 `hudTint`（底色 62%），描边 `line`，打开「降低透明度」时用实色 `panel`。画面遮罩深度由 `hudScrimTop` / `hudScrimBottom` 控制，调整对比度时只改这几个令牌。
 ## 电视台标、原生观看与线路诊断
 
 - IPTV 台标来自 iptv-org 独立的 `logos.json`（只选择在用的 HTTPS 栅格图，频道主台标优先于分台；没有可用图时保留中性占位）。CCTV-1／13 也有目录中确认的台标。台标索引在本机缓存 24 小时，图片按约 192px 降采样、内存去重；台标加载失败不影响频道列表。

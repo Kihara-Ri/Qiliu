@@ -49,6 +49,15 @@ struct QiliuPalette: Equatable {
   /// 描边与分隔线。桌面 `--line`。
   var line: Color { Color.white.opacity(0.11) }
 
+  // MARK: 画面上的浮层（HUD）
+
+  /// 叠在毛玻璃上的深色底，让控制条在亮画面上也看得清。
+  var hudTint: Color { ground.opacity(0.62) }
+  /// 画面底部遮罩最深处的黑色不透明度。
+  var hudScrimBottom: Double { 0.72 }
+  /// 画面顶部遮罩最深处的黑色不透明度。
+  var hudScrimTop: Double { 0.56 }
+
   // MARK: 含义色
 
   /// 已开播。桌面 `--live`。
