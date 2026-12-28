@@ -10,7 +10,9 @@ struct LobbyView: View {
   @Binding var error: String
   var focus: FocusState<Bool>.Binding
   let anchorHits: [AnchorHit]
+  let anchorFailures: [String]
   let searchingAnchors: Bool
+  let onRetrySearch: () -> Void
   let onSubmit: () -> Void
   let onPlay: (Source) -> Void
   let onPlayHit: (Source) -> Void
@@ -40,7 +42,7 @@ struct LobbyView: View {
           } else if !error.isEmpty {
             Text(error).font(.footnote).foregroundStyle(palette.danger)
           } else {
-            AnchorResults(hits: anchorHits, searching: searchingAnchors, limit: 6, onPlay: onPlayHit)
+            AnchorResults(hits: anchorHits, failures: anchorFailures, searching: searchingAnchors, limit: 6, onRetry: onRetrySearch, onPlay: onPlayHit)
           }
         }
 

@@ -53,6 +53,8 @@ struct SourceRow: View {
       }
       .accessibilityLabel(source.displayTitle)
 
+      LiveAlertBell(source: source)
+
       Button {
         model.toggle(source)
       } label: {

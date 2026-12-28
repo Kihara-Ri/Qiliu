@@ -5,8 +5,10 @@ struct SearchResults: View {
   @EnvironmentObject var model: Playback
   let query: String
   let hits: [AnchorHit]
+  let failures: [String]
   let searching: Bool
   let channels: [Source]
+  let onRetry: () -> Void
   let onPlay: (Source) -> Void
   let onPlayHit: (Source) -> Void
 
@@ -19,7 +21,7 @@ struct SearchResults: View {
     let tv = Array((Source.tv + channels).filter(matches).prefix(20))
     ScrollView {
       VStack(alignment: .leading, spacing: 14) {
-        AnchorResults(hits: hits, searching: searching, onPlay: onPlayHit)
+        AnchorResults(hits: hits, failures: failures, searching: searching, onRetry: onRetry, onPlay: onPlayHit)
         section("收藏", favorites)
         section("电视频道", tv)
       }

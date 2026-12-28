@@ -99,7 +99,7 @@ enum Resolver {
     let id = u.lastPathComponent
     let result: Plan
     switch u.host {
-    case "www.huya.com": result = try await huya(source, id, quality)
+    case "www.huya.com": result = try await huya(source, id, quality, metadata)
     case "live.bilibili.com": result = try await bili(source, id, quality, metadata)
     case "www.douyu.com": result = try await douyu(source, id, quality, metadata)
     case "www.twitch.tv": result = try await twitch(source, id, quality, metadata)
@@ -118,15 +118,21 @@ enum Resolver {
     return saved
   }
 
-  static func huya(_ s: Source, _ id: String, _ q: String) async throws -> Plan {
-    let info = try await json(
+  static func huya(_ s: Source, _ id: String, _ q: String, _ metadata: Bool = false) async throws -> Plan {
+    let response = try await json(
       "https://mp.huya.com/cache.php?m=Live&do=profileRoom&roomid=\(id)&showSecret=1",
       headers: ["Referer": s.id]
-    ).obj("data")
+    )
+    if metadata && response.str("status") != "200" { throw Issue("虎牙房间资料暂不可用") }
+    let info = response.obj("data")
     let profile = info.obj("profileInfo")
     let live = info.obj("liveData")
     let hls = info.obj("stream").obj("hls")
     let saved = named(s, profile.str("nick"), "虎牙", profile.str("avatar180"))
+    if metadata {
+      return Plan(source: saved, lines: [], live: LiveObservation.huya(info.str("liveStatus")).bool,
+        replay: info.str("liveStatus").uppercased() == "REPLAY")
+    }
     var urls = [URL]()
     let opts =
       [Quality("0", "原画")]
@@ -163,10 +169,12 @@ enum Resolver {
 
   static func bili(_ s: Source, _ id: String, _ q: String, _ metadata: Bool) async throws -> Plan {
     let headers = ["Referer": s.id, "Cookie": BiliSession.cookie() ?? ""]
-    let info = try await json(
-      "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo?room_id=\(id)&protocol=0,1&format=0,1,2&codec=0&qn=\(Int(q) ?? 10000)&platform=web&ptype=8&dolby=5&panorama=1&mask=0&no_playurl=0",
-      headers: headers
-    ).obj("data")
+    let endpoint = metadata
+      ? "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=\(id)"
+      : "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo?room_id=\(id)&protocol=0,1&format=0,1,2&codec=0&qn=\(Int(q) ?? 10000)&platform=web&ptype=8&dolby=5&panorama=1&mask=0&no_playurl=0"
+    let response = try await json(endpoint, headers: headers)
+    if metadata && response.str("code") != "0" { throw Issue("哔哩哔哩房间资料暂不可用") }
+    let info = response.obj("data")
     var saved = s
     if !info.str("uid").isEmpty,
       let user = try? await json(
@@ -175,6 +183,10 @@ enum Resolver {
       ).obj("data").obj("info")
     {
       saved = named(s, user.str("uname"), "哔哩哔哩", user.str("face"))
+    }
+    if metadata {
+      return Plan(source: saved, lines: [], live: LiveObservation.bili(info.str("live_status")).bool,
+        replay: info.str("live_status") == "2")
     }
     let play = info.obj("playurl_info").obj("playurl")
     var urls = [URL]()
@@ -258,8 +270,13 @@ extension Resolver {
     let room = try await json("https://www.douyu.com/betard/" + id).obj("room")
     let saved = named(source, room.str("nickname"), "斗鱼", room.str("avatar_mid"))
     let live = room.str("show_status") == "1" && room.str("videoLoop") != "1"
-    if metadata || (!live && room["show_status"] != nil) {
-      return Plan(source: saved, lines: [], live: room["show_status"] == nil ? nil : live)
+    if metadata {
+      return Plan(source: saved, lines: [],
+        live: LiveObservation.douyu(room.str("show_status"), replay: room.str("videoLoop")).bool,
+        replay: room.str("show_status") == "1" && room.str("videoLoop") == "1")
+    }
+    if !live && room["show_status"] != nil {
+      return Plan(source: saved, lines: [], live: false)
     }
     let time = String(Int64(Date().timeIntervalSince1970 * 1000))
     let auth = Insecure.MD5.hash(data: Data((id + time).utf8)).map { String(format: "%02x", $0) }
@@ -342,7 +359,7 @@ extension Resolver {
     let raw = stream.obj("live_core_sdk_data").obj("pull_data").str("stream_data")
     let core =
       (try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? Object)?.obj("data") ?? [:]
-    var result = Plan(source: saved, lines: [], live: room.str("status") == "2")
+    var result = Plan(source: saved, lines: [], live: LiveObservation.douyin(room.str("status")).bool)
     for (key, code, label) in [
       ("ORIGIN", "origin", "原画"), ("FULL_HD1", "uhd", "蓝光"), ("HD1", "hd", "超清"),
       ("SD1", "sd", "高清"), ("SD2", "ld", "标清"),
@@ -382,8 +399,12 @@ extension Resolver {
       ["login": login]
     ).obj("userOrError")
     let saved = named(s, user.str("displayName"), "Twitch", user.str("profileImageURL"))
-    if metadata || user["stream"] is NSNull {
-      return Plan(source: saved, lines: [], live: user.isEmpty ? nil : !user.obj("stream").isEmpty)
+    if metadata {
+      return Plan(source: saved, lines: [],
+        live: LiveObservation.twitch(channel: user.str("login"), stream: user["stream"]).bool)
+    }
+    if user["stream"] is NSNull {
+      return Plan(source: saved, lines: [], live: user.isEmpty ? nil : false)
     }
     let token = try await gql(
       "PlaybackAccessToken", "ed230aa1e33e07eebb8928504583da78a5173989fadfb1ac94be06a04f3cdbe9",

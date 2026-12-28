@@ -46,6 +46,7 @@ struct NowPlayingHeader: View {
       if docked {
         Spacer(minLength: 4)
       }
+      LiveAlertBell(source: current)
       Button {
         model.toggle(current)
       } label: {

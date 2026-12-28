@@ -1,0 +1,28 @@
+[Unit]
+Description=Qiliu live notifications and private Web Push
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=qiliu-notify
+Group=qiliu-notify
+WorkingDirectory=/opt/qiliu-notify/src
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=/etc/qiliu-notify.env
+ExecStart=/opt/qiliu-notify/venv/bin/python /opt/qiliu-notify/src/notify.py --state /var/lib/qiliu-notify --port 18766
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+StateDirectory=qiliu-notify
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/qiliu-notify
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+[Install]
+WantedBy=multi-user.target

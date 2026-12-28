@@ -6,6 +6,7 @@ import SwiftUI
 /// 具体控件在 Components/ 下，各自一个文件。
 struct Viewer: View {
   @EnvironmentObject var model: Playback
+  @EnvironmentObject var liveAlerts: LiveNotificationMonitor
   @Environment(\.accessibilityReduceMotion) var reduced
   @Environment(\.scenePhase) var scenePhase
   @State var listOpen = false
@@ -32,6 +33,8 @@ struct Viewer: View {
   @State var input = ""
   @State var error = ""
   @State var anchorHits = [AnchorHit]()
+  @State var anchorFailures = [String]()
+  @State var anchorRetry = 0
   @State var searchingAnchors = false
   /// 电视目录与筛选放在根视图，旋转切换布局时不重新加载。
   @State var channels = [Source]()
@@ -200,8 +203,22 @@ struct Viewer: View {
       .onChange(of: ice) { _, _ in
         model.syncPresence()
       }
+      .task(id: "\(scenePhase)-\(liveAlerts.revision)") {
+        guard scenePhase == .active else { return }
+        await liveAlerts.refreshAuthorization()
+        while (liveAlerts.configured || liveAlerts.remotePaired) && !Task.isCancelled {
+          if liveAlerts.remotePaired { await Task { await liveAlerts.syncRemote() }.value }
+          else { await liveAlerts.poll() }
+          do { try await Task.sleep(for: .seconds(liveAlerts.remotePaired ? 60 : 90)) } catch { return }
+        }
+      }
+      .onOpenURL { liveAlerts.openNotificationURL($0) }
+      .task(id: liveAlerts.pendingRoom) {
+        if let source = liveAlerts.consumeRoom() { play(source) }
+      }
       .onChange(of: scenePhase) { _, phase in
         if phase == .background {
+          liveAlerts.scheduleBackground()
           UIApplication.shared.isIdleTimerDisabled = false
           if model.current == nil || model.isPaused || model.failed {
             LivePresence.shared.clear()
@@ -229,25 +246,29 @@ struct Viewer: View {
       .onChange(of: phonePortrait) { _, isPortrait in
         if isPortrait { listOpen = false }
       }
-      .task(id: input) {
+      .task(id: "\(input)|\(anchorRetry)") {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
           !trimmed.contains("://"),
           (try? Source.parse(trimmed)) == nil
         else {
           anchorHits = []
+          anchorFailures = []
           searchingAnchors = false
           return
         }
         searchingAnchors = true
+        anchorHits = []
+        anchorFailures = []
         do {
           try await Task.sleep(for: .milliseconds(350))
         } catch {
           return
         }
-        let hits = await AnchorSearch.search(trimmed)
+        let result = await AnchorSearch.search(trimmed)
         if !Task.isCancelled {
-          anchorHits = hits
+          anchorHits = result.hits
+          anchorFailures = result.unavailablePlatforms
           searchingAnchors = false
         }
       }
@@ -277,14 +298,15 @@ struct Viewer: View {
   func channelBrowser(mounted: Bool) -> some View {
     ChannelBrowser(
       input: $input, error: $error, listTab: $listTab, channels: $channels, filters: $filters,
-      focus: $editing, mounted: mounted, anchorHits: anchorHits, searchingAnchors: searchingAnchors,
+      focus: $editing, mounted: mounted, anchorHits: anchorHits, anchorFailures: anchorFailures, searchingAnchors: searchingAnchors,
+      onRetrySearch: { anchorRetry += 1 },
       onSubmit: submit, onPlay: play, onPlayHit: playSearchResult)
   }
 
   var lobby: some View {
     LobbyView(
       input: $input, error: $error, focus: $editing, anchorHits: anchorHits,
-      searchingAnchors: searchingAnchors, onSubmit: submit, onPlay: play, onPlayHit: playSearchResult,
+      anchorFailures: anchorFailures, searchingAnchors: searchingAnchors, onRetrySearch: { anchorRetry += 1 }, onSubmit: submit, onPlay: play, onPlayHit: playSearchResult,
       onShowAll: { tab in
         listTab = tab
         revealList(true)
