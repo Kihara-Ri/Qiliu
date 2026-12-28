@@ -8,6 +8,8 @@ export interface SourceItem {
   detail: string[];
   image: string;
   tv: boolean;
+  /** ISO country code of a TV channel, shown as a small tag on grid tiles. */
+  region?: string;
 }
 
 export interface RowState {
@@ -66,6 +68,14 @@ export function createSourceRow(item: SourceItem, actions: RowActions): HTMLElem
     detail.append(span);
   }
   copy.append(name, detail);
+  if (item.region) {
+    // Region code for grid tiles; screen readers already hear the full name in the detail line.
+    const region = document.createElement("span");
+    region.className = "row-region";
+    region.setAttribute("aria-hidden", "true");
+    region.textContent = item.region;
+    face.append(region);
+  }
   const live = document.createElement("span");
   live.className = "visually-hidden row-live";
   const status = document.createElement("span");

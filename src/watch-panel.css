@@ -99,7 +99,8 @@
 .settings-panel #panel-search-clear .bi { font-size: 12px }
 .settings-panel .panel-pin .bi { font-size: 17px }
 .panel-pin:hover { background: var(--fill-strong) }
-.panel-pin[aria-pressed="true"], .row-save.is-saved { color: var(--accent) }
+.panel-pin[aria-pressed="true"] { color: var(--accent) }
+.row-save.is-saved { color: var(--muted) }
 
 /* ---------- Lists ---------- */
 .panel-tabs { display: flex; flex: none; gap: 22px; padding: 4px 20px 0 }
@@ -147,7 +148,8 @@
 .row-detail > span:last-child:not(:first-child) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis }
 .row-status { flex: none; color: var(--accent); font-size: 12px }
 .row-save:hover { color: var(--ink) }
-.row-save.is-saved:hover { color: var(--accent) }
+.row-save.is-saved:hover { color: var(--ink) }
+.row-region { display: none }
 .list-empty { padding: 26px 8px; color: var(--muted); font-size: 15px; line-height: 1.65 }
 .list-empty .panel-button { display: flex; margin-top: 14px; color: var(--ink) }
 .list-message { margin: 0; padding: 14px 8px; color: var(--muted); font-size: 13px; line-height: 1.65; overflow-wrap: anywhere }
@@ -526,3 +528,46 @@
 @media (prefers-reduced-motion: reduce) {
   .settings-panel, .panel-layer, .panel-notice, .settings-modal-backdrop, .settings-modal, .live-video, .setting > summary::after { transition: none }
 }
+
+/* ---------- Tile grid (favorites, TV directory) ----------
+   Same reading as the iOS portrait picker: one picture per source, one line of name,
+   rings and dots instead of words. Accent ring = playing, green ring = live, faded = offline. */
+.tile-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px 2px; align-content: start;
+}
+.tile-grid > :not(.source-row) { grid-column: 1 / -1 }
+.tile-grid .source-row { position: relative; flex-direction: column; border-radius: 12px; transition: background-color 180ms ease }
+.tile-grid .source-row.is-current { background: var(--accent-soft) }
+.tile-grid .row-play {
+  flex-direction: column; justify-content: flex-start; gap: 7px; width: 100%; min-height: 0;
+  padding: 12px 4px 9px; text-align: center;
+}
+.tile-grid .row-face { width: 52px; height: 52px; font-size: 19px; transition: box-shadow 220ms ease, opacity 220ms ease }
+.tile-grid .is-tv .row-face { width: 60px; height: 52px; border-radius: 12px }
+.tile-grid .source-row:not(.is-tv) .row-face { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px transparent }
+.tile-grid .source-row.is-live:not(.is-tv) .row-face { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--live) }
+.tile-grid .source-row.is-current .row-face, .tile-grid .source-row.is-current:not(.is-tv) .row-face { box-shadow: 0 0 0 2px var(--accent-soft), 0 0 0 4px var(--accent) }
+.tile-grid .is-live .row-face::after { display: none }
+.tile-grid .row-copy { width: 100%; flex: none }
+.tile-grid .row-name { font-size: 12.5px; line-height: 1.35; text-align: center }
+.tile-grid .row-detail, .tile-grid .row-status { display: none }
+.tile-grid .row-region {
+  display: block; position: absolute; z-index: 1; right: -8px; bottom: -6px; padding: 0 4px; border: 2px solid var(--panel);
+  border-radius: 6px; background: var(--panel-raised); color: var(--muted);
+  font: 600 10px/1.45 system-ui, sans-serif; letter-spacing: .02em;
+}
+.tile-grid .is-current .row-region { border-color: var(--accent-soft) }
+.tile-grid .row-save {
+  position: absolute; top: 2px; right: 2px; width: 30px; height: 30px; min-width: 0; min-height: 0;
+  opacity: 0; transition: opacity 160ms ease;
+}
+.tile-grid .row-save .bi { font-size: 13px }
+.tile-grid .row-save.is-saved { opacity: 1 }
+/* Everything in favorites is saved, so the mark only appears to remove one. */
+#favorites-list .row-save.is-saved { opacity: 0 }
+.tile-grid .source-row:hover .row-save, .tile-grid .row-save:focus-visible { opacity: 1 }
+@media (hover: none) { .tile-grid .row-save { opacity: 1 } }
+@media (prefers-reduced-motion: reduce) {
+  .tile-grid .source-row, .tile-grid .row-face, .tile-grid .row-save { transition: none }
+}
+
