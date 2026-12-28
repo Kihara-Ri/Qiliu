@@ -3,6 +3,7 @@ import SwiftUI
 /// 搜索主播、频道或粘贴直播间链接的输入框，带清除和系统粘贴按钮。
 struct SearchField: View {
   @Environment(\.qiliuPalette) var palette
+  @Environment(\.quietMarks) var quiet
   @Binding var text: String
   var focus: FocusState<Bool>.Binding
   let density: SurfaceDensity
@@ -49,6 +50,7 @@ struct SearchField: View {
         onReset()
       }
       .labelStyle(.iconOnly)
+      .tint(quiet ? palette.fillStrong : palette.accent)
     }
     .padding(.horizontal, roomy ? 14 : 12)
     .frame(height: roomy ? 50 : 44)

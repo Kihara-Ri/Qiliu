@@ -17,7 +17,11 @@ struct ChannelFilterMenu: View {
     switch kind {
     case .country: Locale.current.localizedString(forRegionCode: value) ?? value
     case .language: Locale.current.localizedString(forLanguageCode: value) ?? value
-    case .category: value
+    case .category:
+      ["news": "新闻", "general": "综合", "music": "音乐", "sports": "体育",
+        "documentary": "纪录片", "entertainment": "娱乐", "kids": "儿童", "movies": "电影",
+        "series": "剧集", "education": "教育", "weather": "天气", "shopping": "购物",
+        "culture": "文化", "religious": "宗教", "lifestyle": "生活"].first { $0.key == value }?.value ?? value
     }
   }
 

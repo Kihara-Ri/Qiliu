@@ -165,11 +165,11 @@ it("repairs four fatal HLS errors locally before requesting a new stream", async
 
 async function pendingHlsPlay(play = new Promise<void>(() => {})) {
   mocks.invoke.mockResolvedValueOnce({
-    platform: "cctv", format: "hls", isLive: true, url: "https://example.com/live.m3u8",
+    platform: "douyin", format: "hls", isLive: true, url: "https://example.com/live.m3u8",
     qualityOptions: [{ value: 480, label: "480p" }], lineCount: 1,
   });
   vi.mocked(video.play).mockReturnValueOnce(play);
-  supervisor.start("https://tv.cctv.com/live/cctv1/");
+  supervisor.start("https://live.douyin.com/123456");
   await settle();
   mocks.handlers.get(Events.MANIFEST_PARSED)!(Events.MANIFEST_PARSED, {});
   await settle();
@@ -225,4 +225,31 @@ it("preserves WebKit's decode failure when closing MediaSource aborts play", asy
   await settle();
   expect(states[states.length - 1].phase).toBe("error");
   expect(states[states.length - 1].detail).toContain("mediaSourceRequiresReset");
+});
+
+it("explains a scrambled broadcaster source without connecting or retrying", async () => {
+  supervisor.start("https://tv.cctv.com/live/cctv1/");
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(states[states.length - 1]).toMatchObject({ phase: "error", blocked: true });
+  expect(states[states.length - 1].detail).toContain("加密");
+  expect(mocks.invoke).not.toHaveBeenCalled();
+});
+
+it("tries every line under one steady notice before the first picture", async () => {
+  mocks.invoke.mockImplementation(async (command, args) => command === "resolve_live_stream" ? {
+    platform: "iptv", platformLabel: "IPTV", roomId: "News.us", sourceUrl: "iptv://channel/News.us",
+    title: "News", anchor: "News", isLive: true, isReplay: false, url: "https://example.com/live.m3u8",
+    format: "hls", iptvSessionId: 1, lineCount: 3, lineIndex: args.lineIndex % 3, lineOptions: [],
+    qualityLabel: "自动", qualityOptions: [],
+  } : undefined);
+  const fail = () => mocks.handlers.get(Events.ERROR)!(Events.ERROR, { fatal: true, type: ErrorTypes.NETWORK_ERROR,
+    details: ErrorDetails.MANIFEST_LOAD_ERROR, error: new Error("HTTP 403") });
+  supervisor.start("iptv://channel/News.us"); await settle();
+  states.length = 0;
+  fail(); await settle(); await vi.advanceTimersByTimeAsync(0); await settle();
+  fail(); await settle(); await vi.advanceTimersByTimeAsync(0); await settle();
+  expect(new Set(states.map(state => `${state.phase}|${state.headline}`))).toEqual(new Set(["recovering|正在建立播放"]));
+  expect(states[states.length - 1].detail).toBe("线路 2 无法连接 · 正在尝试线路 3");
+  mocks.handlers.get(Events.FRAG_BUFFERED)!(Events.FRAG_BUFFERED, {}); await settle();
+  expect(states[states.length - 1].phase).toBe("playing");
 });

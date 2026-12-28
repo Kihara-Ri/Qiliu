@@ -36,6 +36,7 @@ describe("playback recovery line policy", () => {
   });
 
   it("never claims a line switch when no alternative exists", () => {
+    expect(decideRecoveryLine(emptyHistory, 1_000, 3, true)).toMatchObject({ switchLine: true });
     const first = decideRecoveryLine(emptyHistory, 1_000, 1);
     expect(decideRecoveryLine(first, 2_000, 1)).toMatchObject({ switchLine: false });
   });

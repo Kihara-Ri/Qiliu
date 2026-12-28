@@ -14,15 +14,16 @@ final class ViewerTests: XCTestCase {
     // Portrait on iPhone: channel browser is docked directly below, no drawer button needed.
     device.orientation = .portrait
     XCTAssertTrue(app.textFields["address"].waitForExistence(timeout: 3))
-    let portraitTabs = app.segmentedControls.firstMatch
-    portraitTabs.buttons["电视"].tap()
+    XCTAssertEqual(app.segmentedControls.count, 0)
     let channel = app.buttons["CCTV-1 综合"]
     XCTAssertTrue(channel.waitForExistence(timeout: 4))
-    app.buttons["收藏频道"].firstMatch.tap()
-    portraitTabs.buttons["收藏"].tap()
-    XCTAssertTrue(channel.exists)
+    channel.press(forDuration: 1.2)
+    app.buttons["收藏"].tap()
+    app.buttons["allFavorites"].tap()
+    XCTAssertTrue(app.buttons["取消收藏"].waitForExistence(timeout: 4))
     app.buttons["取消收藏"].firstMatch.tap()
-    XCTAssertFalse(channel.exists)
+    XCTAssertTrue(channel.waitForNonExistence(timeout: 3))
+    app.buttons["favoritesBack"].tap()
     gear.tap()
     XCTAssertTrue(app.buttons["login"].waitForExistence(timeout: 4))
     app.buttons["关闭设置"].tap()
@@ -59,6 +60,7 @@ final class ViewerTests: XCTestCase {
     func bell(_ name: String) -> XCUIElement {
       app.buttons.matching(NSPredicate(format: "identifier == %@ AND value CONTAINS %@", "liveAlertBell", name)).firstMatch
     }
+    app.buttons["allFavorites"].tap()
     let alice = bell("测试主播 A")
     let bob = bell("测试主播 B")
     XCTAssertTrue(alice.waitForExistence(timeout: 4))
@@ -84,4 +86,183 @@ final class ViewerTests: XCTestCase {
     XCTAssertEqual(count.value as? String, "0 位")
   }
 
+  @MainActor func testTVDiagnosticsAndNativeJapanChannels() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-tvDiagnosticsFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let diagnostics = app.buttons["lineDiagnosis"]
+    XCTAssertTrue(diagnostics.waitForExistence(timeout: 12))
+    XCTAssertTrue(diagnostics.isHittable)
+    diagnostics.tap()
+    XCTAssertTrue(app.navigationBars["线路诊断"].waitForExistence(timeout: 5))
+    XCTAssertTrue(app.staticTexts["HTTP 403"].exists)
+    XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "仅凭 403 无法判断")).firstMatch.exists)
+    XCTAssertTrue(app.buttons["probeManifests"].exists)
+    let sheet = XCTAttachment(screenshot: app.screenshot())
+    sheet.name = "诊断详情"
+    sheet.lifetime = .keepAlways
+    add(sheet)
+    app.buttons["完成"].tap()
+
+    let japan = app.buttons["japanCountryFilter"]
+    XCTAssertTrue(japan.waitForExistence(timeout: 4))
+    japan.tap()
+    XCTAssertTrue(app.buttons["TV Tokyo"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.staticTexts["TVer 民放五大台"].exists)
+    XCTAssertFalse(app.buttons["japanOfficialDisclosure"].exists)
+    let authorized = app.buttons["authorizedTV-ann-news24"]
+    for _ in 0..<4 where !authorized.isHittable { app.swipeUp() }
+    XCTAssertTrue(authorized.waitForExistence(timeout: 5))
+    authorized.tap()
+    XCTAssertTrue(app.descendants(matching: .any)["authorizedTVFixture"].waitForExistence(timeout: 5))
+    app.buttons["完成"].tap()
+    let native = XCTAttachment(screenshot: app.screenshot())
+    native.name = "日本原生播放频道"
+    native.lifetime = .keepAlways
+    add(native)
+    XCTAssertFalse(app.buttons["CCTV-1 综合"].exists)
+    // No external page or media is opened by this test.
+  }
+
+  @MainActor func testTVHomeCountriesFavoritesAndCustomSource() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-tvNavigationFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let all = app.buttons["allTVCountries"]
+    XCTAssertTrue(all.waitForExistence(timeout: 12))
+    XCTAssertFalse(app.buttons["American Fixture"].exists)
+    let homeShot = XCTAttachment(screenshot: app.screenshot())
+    homeShot.name = "常用电视首页"
+    homeShot.lifetime = .keepAlways
+    add(homeShot)
+    all.tap()
+    let us = app.buttons["allTVRegion-US"]
+    XCTAssertTrue(us.waitForExistence(timeout: 5))
+    if !us.isHittable { app.swipeUp() }
+    us.tap()
+    let american = app.buttons["American Fixture"]
+    XCTAssertTrue(american.waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["French Fixture"].exists)
+    american.press(forDuration: 1.2)
+    app.buttons["收藏"].tap()
+    app.buttons["tvDirectoryHome"].tap()
+    XCTAssertTrue(american.waitForExistence(timeout: 4))
+
+    let manage = app.buttons["manageCustomTV"]
+    for _ in 0..<5 where !manage.isHittable { app.swipeUp() }
+    XCTAssertTrue(manage.waitForExistence(timeout: 4))
+    manage.tap()
+    let add = app.buttons["addCustomTV"]
+    XCTAssertTrue(add.waitForExistence(timeout: 5))
+    add.tap()
+    let name = app.textFields["customTVName"]
+    XCTAssertTrue(name.waitForExistence(timeout: 4))
+    name.tap()
+    name.typeText("Local Fixture")
+    let address = app.textFields["customTVAddress"]
+    address.tap()
+    address.typeText("https://example.invalid/live.m3u8")
+    app.buttons["saveCustomTV"].tap()
+    XCTAssertTrue(app.staticTexts["Local Fixture"].waitForExistence(timeout: 5))
+    app.buttons["完成"].tap()
+    XCTAssertTrue(app.buttons["allTVCountries"].waitForExistence(timeout: 5))
+    XCTAssertFalse(app.buttons["关闭开播提醒"].exists)
+  }
+
+  @MainActor func testUnplayableChannelsAreMarkedWithReason() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-pickerFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let cctv = app.buttons["CCTV-1 综合"].firstMatch
+    XCTAssertTrue(cctv.waitForExistence(timeout: 12))
+    XCTAssertTrue((cctv.value as? String ?? "").contains("无法播放，官方加密"))
+    app.buttons["japanCountryFilter"].tap()
+    let tokyo = app.buttons["TV Tokyo"]
+    XCTAssertTrue(tokyo.waitForExistence(timeout: 5))
+    XCTAssertTrue((tokyo.value as? String ?? "").contains("无法播放，线路已失效"))
+    XCTAssertFalse((app.buttons["Weathernews"].value as? String ?? "").contains("无法播放"))
+  }
+
+  @MainActor func testBlockedCCTVExplainsWithoutRetry() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-cctvPlaybackFailureFixture", "-tvNavigationFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    XCTAssertTrue(app.staticTexts["此频道无法播放"].waitForExistence(timeout: 12))
+    XCTAssertTrue(app.buttons["lineDiagnosis"].exists)
+    XCTAssertFalse(app.buttons["立即重试"].exists)
+  }
+
+  @MainActor func testTVSearchBeforeOpeningDirectory() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-tvNavigationFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let address = app.textFields["address"]
+    XCTAssertTrue(address.waitForExistence(timeout: 10))
+    address.tap()
+    address.typeText("TV Tokyo")
+    let native = app.buttons["TV Tokyo"]
+    XCTAssertTrue(native.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.staticTexts["TVer 民放五大台"].exists)
+    let searchShot = XCTAttachment(screenshot: app.screenshot())
+    searchShot.name = "电视东京原生搜索"
+    searchShot.lifetime = .keepAlways
+    add(searchShot)
+  }
+
+  @MainActor func testPortraitPickerExpandsRestoresAndListsFavorites() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-pickerFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    func shot(_ name: String) {
+      let attachment = XCTAttachment(screenshot: app.screenshot())
+      attachment.name = name
+      attachment.lifetime = .keepAlways
+      add(attachment)
+    }
+
+    let grabber = app.buttons["pickerGrabber"]
+    XCTAssertTrue(grabber.waitForExistence(timeout: 12))
+    // 控制条淡出后点画面唤回。
+    Thread.sleep(forTimeInterval: 4)
+    shot("idle")
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.19)).tap()
+    XCTAssertTrue(app.buttons["gear"].waitForExistence(timeout: 3))
+    Thread.sleep(forTimeInterval: 0.5)
+    shot("collapsed")
+    XCTAssertEqual(app.buttons["阿梨"].firstMatch.value as? String, "正在看")
+    XCTAssertEqual(app.buttons["北川"].value as? String, "直播中")
+    XCTAssertEqual(app.buttons["青柠"].value as? String, "未开播")
+
+    let mini = app.buttons["miniPlayer"]
+    XCTAssertFalse(mini.exists)
+    grabber.tap()
+    XCTAssertTrue(mini.waitForExistence(timeout: 3))
+    Thread.sleep(forTimeInterval: 0.8)
+    shot("expanded")
+    mini.tap()
+    XCTAssertTrue(mini.waitForNonExistence(timeout: 3))
+
+    // 上拉展开，下拖迷你条恢复。
+    grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)))
+    XCTAssertTrue(mini.waitForExistence(timeout: 3))
+    mini.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.45)))
+    XCTAssertTrue(mini.waitForNonExistence(timeout: 3))
+
+    app.buttons["allFavorites"].tap()
+    XCTAssertTrue(app.buttons["favoritesBack"].waitForExistence(timeout: 3))
+    Thread.sleep(forTimeInterval: 0.6)
+    shot("all-favorites")
+    app.buttons["favoritesBack"].tap()
+
+    app.buttons["japanCountryFilter"].tap()
+    XCTAssertTrue(app.buttons["TV Tokyo"].waitForExistence(timeout: 5))
+    Thread.sleep(forTimeInterval: 2)
+    shot("region-JP")
+  }
 }

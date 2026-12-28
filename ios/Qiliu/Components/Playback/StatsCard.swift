@@ -17,11 +17,7 @@ struct StatsCard: View {
           .frame(maxWidth: 320, alignment: .leading)
       }
       .padding(12)
-      .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
-      .overlay(
-        RoundedRectangle(cornerRadius: 14)
-          .stroke(palette.line, lineWidth: 1)
-      )
+      .hudSurface(RoundedRectangle(cornerRadius: 14))
     }
   }
 }

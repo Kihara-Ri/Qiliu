@@ -4,6 +4,7 @@ import SwiftUI
 struct LiveAlertBell: View {
   @EnvironmentObject var liveAlerts: LiveNotificationMonitor
   @Environment(\.qiliuPalette) var palette
+  @Environment(\.quietMarks) var quiet
   let source: Source
 
   private var subscribed: Bool { liveAlerts.isSubscribed(source.id) }
@@ -15,7 +16,7 @@ struct LiveAlertBell: View {
       } label: {
         Image(systemName: subscribed ? "bell.fill" : "bell")
           .font(.system(size: 15, weight: .medium))
-          .foregroundStyle(subscribed && liveAlerts.enabled && liveAlerts.deliveryAuthorized ? palette.accent : palette.muted)
+          .foregroundStyle(subscribed && liveAlerts.enabled && liveAlerts.deliveryAuthorized ? (quiet ? palette.ink : palette.accent) : palette.muted)
           .contentTransition(.symbolEffect(.replace))
           .frame(width: 44, height: 44)
       }

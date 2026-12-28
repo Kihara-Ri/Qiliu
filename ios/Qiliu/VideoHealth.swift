@@ -1,6 +1,7 @@
 import AVFoundation
 
-/// Detect persistent partially decoded CCTV images observed on the public HLS endpoints.
+/// Detect a persistent, mostly undecodable picture (gray body under a noisy top strip),
+/// as produced by scrambled or damaged TV streams. Ten samples in a row span an HLS segment.
 /// Only check the first seconds. A fully gray fade or a black letterbox isn't a failure.
 struct VideoHealth {
   let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
@@ -33,6 +34,6 @@ struct VideoHealth {
     }
     checked += 1
     suspicious = bottom >= 122 && top >= 6 ? suspicious + 1 : 0
-    return suspicious >= 4
+    return suspicious >= 10
   }
 }

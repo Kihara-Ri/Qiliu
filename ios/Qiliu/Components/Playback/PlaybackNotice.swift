@@ -1,5 +1,17 @@
 import SwiftUI
 
+/// 连接期间盖住画面区，画面准备好后淡出，不让画面先在提示底下闪出来。
+struct PlaybackCover: ViewModifier {
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  func body(content: Content) -> some View {
+    content
+      .background(Color.black.ignoresSafeArea().allowsHitTesting(false))
+      .transition(.asymmetric(insertion: .identity,
+        removal: .opacity.animation(reduced ? nil : .easeInOut(duration: 0.35))))
+  }
+}
+
 /// 画面中央的连接中 / 连接失败提示。compact 用于竖屏 16:9 画面区。
 struct PlaybackNotice: View {
   @EnvironmentObject var model: Playback
@@ -8,6 +20,8 @@ struct PlaybackNotice: View {
   let compact: Bool
   /// 失败时「看别的」；为空则不显示（竖屏下方已经是选台列表）。
   var onBrowse: (() -> Void)? = nil
+
+  private var blocked: Bool { model.failed && model.current.flatMap(TVAvailability.blocked) != nil }
 
   var body: some View {
     ZStack {
@@ -18,19 +32,19 @@ struct PlaybackNotice: View {
         endRadius: compact ? 140 : 240
       )
 
-      VStack(spacing: compact ? 8 : 12) {
+      VStack(spacing: compact ? 6 : 12) {
         ZStack {
           OrbitalRing(
             active: !model.failed && !reduced,
             color: model.failed ? palette.danger.opacity(0.45) : palette.accent
           )
-          .frame(width: compact ? 52 : 68, height: compact ? 52 : 68)
+          .frame(width: compact ? (model.failed ? 36 : 52) : 68, height: compact ? (model.failed ? 36 : 52) : 68)
           if let current = model.current {
-            SourceAvatar(source: current, size: compact ? 40 : 52)
+            SourceAvatar(source: current, size: compact ? (model.failed ? 26 : 40) : 52)
           }
         }
 
-        Text(model.failed ? "连接失败" : "正在连接直播")
+        Text(blocked ? "此频道无法播放" : model.failureLabel ?? "正在连接直播")
           .font(.system(size: compact ? 16 : 20, weight: .semibold))
           .foregroundStyle(palette.ink)
 
@@ -38,14 +52,19 @@ struct PlaybackNotice: View {
           .font(.system(size: compact ? 12.5 : 13.5))
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
-          .lineLimit(2)
+          .lineLimit(blocked ? 3 : 2)
           .frame(maxWidth: 280)
 
         if model.failed, let source = model.current {
-          HStack(spacing: 10) {
-            Button("立即重试") { model.play(source) }
-              .buttonStyle(.borderedProminent)
-              .foregroundStyle(palette.onAccent)
+          HStack(spacing: compact ? 5 : 10) {
+            if !blocked {
+              Button("立即重试") { model.play(source) }
+                .buttonStyle(.borderedProminent)
+                .foregroundStyle(palette.onAccent)
+            }
+            Button("线路诊断") { model.diagnosticsOpen = true }
+              .buttonStyle(.bordered)
+              .accessibilityIdentifier("lineDiagnosis")
             if let onBrowse {
               Button("看别的", action: onBrowse)
                 .buttonStyle(.bordered)
@@ -54,14 +73,14 @@ struct PlaybackNotice: View {
           .padding(.top, 2)
         }
       }
-      .padding(16)
+      .padding(compact ? 8 : 16)
     }
   }
 
   /// 把播放器和网络层的英文错误换成一句能看懂的话；认不出的原样显示。
   static func humanize(_ raw: String) -> String {
     if raw.contains("status 403") || raw.localizedCaseInsensitiveContains("forbidden") {
-      return "该频道暂时拒绝访问，可能需要地区或权限"
+      return "服务器拒绝访问，具体原因请查看线路诊断"
     }
     if raw.contains("status 404") || raw.localizedCaseInsensitiveContains("not found") {
       return "未找到可用播放流，频道可能已失效"

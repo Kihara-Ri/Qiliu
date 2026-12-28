@@ -8,6 +8,12 @@ final class Playback: ObservableObject {
   @Published private(set) var message = ""
   @Published private(set) var failed = false
   @Published private(set) var lines = [URL]()
+  @Published private(set) var lineDiagnostics = [LineDiagnosis]()
+  @Published private(set) var manifestDiagnostics = [LineDiagnosis]()
+  @Published private(set) var resolutionDiagnostic: PlaybackDiagnosis?
+  @Published private(set) var probingManifests = false
+  @Published private(set) var displayReady = false
+  @Published var diagnosticsOpen = false
   @Published private(set) var index = 0
   @Published var isPaused = false
   @Published private(set) var favorites: [Source]
@@ -25,6 +31,7 @@ final class Playback: ObservableObject {
   }
   @Published var notice = ""
   @Published var statuses = [String: String]()
+  @Published private(set) var unavailable = [String: TVAvailability.Record]()
   @Published var volume: Float {
     didSet {
       player.volume = volume
@@ -34,6 +41,10 @@ final class Playback: ObservableObject {
   @Published var resume: Bool { didSet { defaults.set(resume, forKey: "resume") } }
   private let defaults: UserDefaults
   private var session: Task<Void, Never>?
+  private var manifestTask: Task<Void, Never>?
+  private var probedAt = [String: Date]()
+  /// 频道目录里的现行线路，按频道归并；旧收藏和续播据此换成新线路。
+  @Published private var directory = [String: Source]()
   private var audioObservers: [NSObjectProtocol] = []
 
   init() {
@@ -51,6 +62,11 @@ final class Playback: ObservableObject {
     volume = store.object(forKey: "volume") as? Float ?? 1
     resume = store.object(forKey: "resume") as? Bool ?? true
     muted = store.bool(forKey: "muted")
+    let canonicalFavorites = TVDirectoryCatalog.unique(favorites.map(TVPublicSources.preferred))
+    if canonicalFavorites != favorites {
+      favorites = canonicalFavorites
+      store.set(try? JSONEncoder().encode(canonicalFavorites), forKey: "favorites")
+    }
     player.isMuted = muted
     player.volume = volume
     try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -66,12 +82,37 @@ final class Playback: ObservableObject {
     observeAudioSession()
     #if DEBUG
       let args = ProcessInfo.processInfo.arguments
+      if PickerFixture.enabled {
+        favorites = PickerFixture.streamers + [Source.tv[0]]
+        statuses = PickerFixture.statuses
+        unavailable = PickerFixture.unavailable
+        current = PickerFixture.streamers[0]
+        TVViewingHistory.record(PickerFixture.seenChannel, store: TVDirectoryStorage.defaults)
+        if let video = PickerFixture.video {
+          player.replaceCurrentItem(with: AVPlayerItem(url: video))
+          player.isMuted = true
+          player.play()
+        }
+        return
+      }
       if args.contains("-uiTest"), args.contains("-liveAlertFixture") {
       favorites = [
         Source(title: "测试主播 A", id: "https://www.huya.com/10000000001"),
         Source(title: "测试主播 B", id: "https://live.bilibili.com/10000000002")
       ]
       statuses = Dictionary(uniqueKeysWithValues: favorites.map { ($0.id, "未开播") })
+      return
+    }
+    if args.contains("-uiTest"), args.contains("-cctvPlaybackFailureFixture") {
+      play(Source.tv[0])
+      return
+    }
+    if args.contains("-uiTest"), args.contains("-tvDiagnosticsFixture") {
+      current = Source(title: "诊断测试频道", id: "iptv:Fixture.jp",
+        lines: [URL(string: "https://example.invalid/fixture.m3u8")!], country: "JP")
+      failed = true
+      message = "HTTP 403"
+      lineDiagnostics = [LineDiagnosis(line: 1, host: "example.invalid", result: .http(403))]
       return
     }
     if args.contains("-uiTest"), args.contains("-audit") {
@@ -88,8 +129,9 @@ final class Playback: ObservableObject {
         return
       }
     #endif
+    unavailable = TVAvailability.read(store: store)
     if resume, let data = store.data(forKey: "last"),
-      let last = try? JSONDecoder().decode(Source.self, from: data)
+      let last = try? JSONDecoder().decode(Source.self, from: data), TVAvailability.blocked(last) == nil
     {
       play(last)
     }
@@ -106,7 +148,7 @@ final class Playback: ObservableObject {
 
   func refreshFavorite(_ source: Source) async {
     #if DEBUG
-      if ProcessInfo.processInfo.arguments.contains("-liveAlertFixture") { return }
+      if ProcessInfo.processInfo.arguments.contains("-liveAlertFixture") || PickerFixture.enabled { return }
     #endif
     guard source.lines.isEmpty, let info = try? await Resolver.resolve(source, metadata: true),
       !Task.isCancelled, let i = favorites.firstIndex(where: { $0.id == source.id })
@@ -176,6 +218,10 @@ final class Playback: ObservableObject {
   }
 
   func setPaused(_ paused: Bool) {
+    if !paused, player.currentItem == nil, let source = current, session == nil {
+      play(source)
+      return
+    }
     if paused {
       player.pause()
       isPaused = true
@@ -195,7 +241,7 @@ final class Playback: ObservableObject {
     let status: String
     let live: Bool
     if failed {
-      status = "连接失败"
+      status = failureLabel ?? "连接失败"
       live = false
     } else if !message.isEmpty {
       status = "正在连接"
@@ -217,8 +263,40 @@ final class Playback: ObservableObject {
     )
   }
 
-  func play(_ source: Source, start: Int = 0, quality: String? = nil) {
+  func adoptDirectory(_ sources: [Source]) {
+    guard directory.isEmpty, !sources.isEmpty else { return }
+    directory = Dictionary(sources.map { (TVDirectoryCatalog.identity($0), $0) }, uniquingKeysWith: { a, _ in a })
+  }
+
+  private func loadDirectory() async {
+    guard directory.isEmpty, let sources = try? await TVDirectoryLoader.shared.load() else { return }
+    adoptDirectory(sources)
+  }
+
+  /// 实际会播放的频道：发布方线路优先，其余用目录里的现行线路。
+  private func effective(_ source: Source) -> Source {
+    let preferred = TVPublicSources.preferred(source)
+    if TVPublicSources.channels.contains(where: { $0.id == preferred.id }) { return preferred }
+    return TVDirectoryCatalog.refreshed(preferred, with: directory[TVDirectoryCatalog.identity(preferred)])
+  }
+
+  func play(_ requestedSource: Source, start: Int = 0, quality: String? = nil) {
+    // Reuse a custom channel's current metadata, not an old URL from a
+    // previously saved history or resume entry. Never revive a deleted source.
+    guard let resolvedSource = TVCustomSources.resolve(requestedSource, store: defaults) else {
+      if current == nil { defaults.removeObject(forKey: "last") }
+      notice = "此自定义频道已删除"
+      return
+    }
+    let source = effective(resolvedSource)
     let wanted = quality ?? (source.id == current?.id ? selected : "")
+    manifestTask?.cancel()
+    probingManifests = false
+    manifestDiagnostics = []
+    lineDiagnostics = []
+    displayReady = false
+    resolutionDiagnostic = nil
+    diagnosticsOpen = false
     options = []
     selected = ""
     notice = ""
@@ -230,6 +308,22 @@ final class Playback: ObservableObject {
     index = 0
     lines = []
     failed = false
+    if TVAvailability.blocked(source) != nil, directory.isEmpty {
+      // 官方线路放不了，先看目录里有没有同一频道的其他线路。
+      message = "正在查找可用线路…"
+      syncPresence()
+      session = Task {
+        await loadDirectory()
+        guard !Task.isCancelled else { return }
+        if TVAvailability.blocked(effective(source)) == nil { play(source) } else { showBlocked(source) }
+      }
+      return
+    }
+    if TVAvailability.blocked(source) != nil {
+      session = nil
+      showBlocked(source)
+      return
+    }
     message = "正在连接…"
     syncPresence()
     session = Task {
@@ -241,7 +335,10 @@ final class Playback: ObservableObject {
         let limit = isHuya ? 4 : 1
         while renewals <= limit {
           try Task.checkCancellation()
-          let resolved = try await Resolver.resolve(source, quality: wanted)
+          // 保存的线路全部失败后，再用目录里的现行线路试一轮。
+          if renewals > 0, TVDirectoryCatalog.isTV(source) { await loadDirectory() }
+          try Task.checkCancellation()
+          let resolved = try await Resolver.resolve(effective(source), quality: wanted)
           try Task.checkCancellation()
           // Persist the room identity, never a short-lived CDN URL.
           let saved = resolved.source
@@ -256,6 +353,7 @@ final class Playback: ObservableObject {
             try Task.checkCancellation()
             index = (first + offset) % lines.count
             message = "正在连接线路 \(index + 1)…"
+            syncPresence()
             let progressed = try await watch(lines[index], source: saved, replay: resolved.replay)
             // After an established Huya stream stops, refetch the public HLS URLs
             // before trying other CDNs with the same stale lease.
@@ -276,9 +374,161 @@ final class Playback: ObservableObject {
       } catch {
         guard !Task.isCancelled else { return }
         player.replaceCurrentItem(with: nil)
-        message = error.localizedDescription
+          if let report = lineDiagnostics.last, !report.result.isPositive,
+          report.result != .connecting {
+          message = report.result.title
+        } else {
+          let diagnostic: PlaybackDiagnosis
+          if let issue = error as? Issue {
+            let raw = issue.localizedDescription
+            if let range = raw.range(of: "HTTP "), let status = Int(raw[range.upperBound...].prefix(while: \.isNumber)),
+              (400...599).contains(status) {
+              diagnostic = .http(status)
+            } else {
+              diagnostic = .unavailable(raw)
+            }
+          } else {
+            diagnostic = PlaybackDiagnosis.classify(error: error)
+          }
+          resolutionDiagnostic = diagnostic
+          message = diagnostic.title
+        }
         failed = true
+        if let result = resolutionDiagnostic ?? lineDiagnostics.last?.result { markUnavailable(source, result) }
         syncPresence()
+      }
+    }
+  }
+
+  private func showBlocked(_ source: Source) {
+    guard let blocked = TVAvailability.blocked(source) else { return }
+    failed = true
+    message = blocked.detail
+    resolutionDiagnostic = .protected(blocked.detail)
+    syncPresence()
+  }
+
+  /// 列表据此置灰并写明原因；nil 表示没有已知问题，不代表一定能播。
+  func unavailability(_ source: Source) -> TVUnavailability? {
+    guard source.isTelevision else { return nil }
+    return TVAvailability.current(effective(source), in: unavailable)
+  }
+
+  /// 播放失败时的状态短语：官方加密这类固定限制不叫「连接失败」。
+  var failureLabel: String? {
+    guard failed else { return nil }
+    return current.flatMap(TVAvailability.blocked) == nil ? "连接失败" : "无法播放"
+  }
+
+  private func markUnavailable(_ source: Source, _ result: PlaybackDiagnosis) {
+    guard TVDirectoryCatalog.isTV(source), let reason = TVAvailability.reason(for: result) else { return }
+    setUnavailable(source, reason, fromProbe: false)
+  }
+
+  private func setUnavailable(_ source: Source, _ reason: TVUnavailability?, fromProbe: Bool) {
+    let id = TVDirectoryCatalog.identity(source)
+    if reason == nil && unavailable[id] == nil { return }
+    unavailable[id] = reason.map {
+      TVAvailability.Record(reason: $0, lines: effective(source).lines, date: Date(), fromProbe: fromProbe)
+    }
+    TVAvailability.save(unavailable, store: defaults)
+  }
+
+  /// 后台读一遍常用频道的清单，把源站已经失效的提前置灰。只读清单文本，不下载节目；
+  /// 每个频道 30 分钟最多查一次，同时最多 4 个。
+  func checkAvailability(_ sources: [Source]) async {
+    #if DEBUG
+      if ProcessInfo.processInfo.arguments.contains("-uiTest") { return }
+    #endif
+    let now = Date()
+    let due = Array(sources.map(effective).filter {
+      TVDirectoryCatalog.isTV($0) && TVAvailability.blocked($0) == nil
+        && now.timeIntervalSince(probedAt[$0.id] ?? .distantPast) > 1800
+    }.prefix(40))
+    for source in due { probedAt[source.id] = now }
+    var next = due.makeIterator()
+    await withTaskGroup(of: (Source, [PlaybackDiagnosis]).self) { group in
+      func enqueue() {
+        guard let source = next.next() else { return }
+        group.addTask {
+          var results = [PlaybackDiagnosis]()
+          for url in source.lines.prefix(5) {
+            let result = await ManifestDiagnosticProbe.inspect(url, timeout: 6)
+            results.append(result)
+            if TVAvailability.probeReason([result]) == nil { break }
+          }
+          return (source, results)
+        }
+      }
+      for _ in 0..<4 { enqueue() }
+      while let (source, results) = await group.next() {
+        if Task.isCancelled {
+          probedAt[source.id] = nil
+          continue
+        }
+        if let reason = TVAvailability.probeReason(results) {
+          if unavailability(source) == nil { setUnavailable(source, reason, fromProbe: true) }
+        } else if unavailable[TVDirectoryCatalog.identity(source)]?.fromProbe == true, results.last?.isPositive == true {
+          setUnavailable(source, nil, fromProbe: true)
+        }
+        enqueue()
+      }
+      for source in due where Task.isCancelled { probedAt[source.id] = nil }
+    }
+  }
+
+  private func beginLine(_ url: URL) -> UUID {
+    let report = LineDiagnosis(line: index + 1, host: url.host ?? "本地来源", result: .connecting)
+    lineDiagnostics.append(report)
+    if lineDiagnostics.count > 24 { lineDiagnostics.removeFirst(lineDiagnostics.count - 24) }
+    return report.id
+  }
+
+  private func updateLine(_ id: UUID, _ evidence: PlaybackDiagnosis, frame: Bool? = nil) {
+    guard let index = lineDiagnostics.firstIndex(where: { $0.id == id }) else { return }
+    lineDiagnostics[index].result = evidence
+    if let frame { lineDiagnostics[index].observedFrame = frame }
+  }
+
+  func updateDisplayReadiness(_ ready: Bool) {
+    guard displayReady != ready else { return }
+    displayReady = ready
+    if ready && !lineDiagnostics.isEmpty {
+      lineDiagnostics[lineDiagnostics.count - 1].displayReady = true
+    }
+  }
+
+  private func recordFrameDimensions(_ id: UUID, _ pixel: CVPixelBuffer) {
+    guard let index = lineDiagnostics.firstIndex(where: { $0.id == id }) else { return }
+    lineDiagnostics[index].dimensions = "\(CVPixelBufferGetWidth(pixel))x\(CVPixelBufferGetHeight(pixel))"
+  }
+
+  func inspectManifests() {
+    guard let source = current, !probingManifests else { return }
+    let candidates = Array((lines.isEmpty ? source.lines : lines).prefix(5).enumerated())
+    guard !candidates.isEmpty else { return }
+    manifestTask?.cancel()
+    manifestDiagnostics = []
+    probingManifests = true
+    manifestTask = Task {
+      defer {
+        if !Task.isCancelled && current?.id == source.id { probingManifests = false }
+      }
+      await withTaskGroup(of: LineDiagnosis.self) { group in
+        for (offset, url) in candidates {
+          group.addTask {
+            LineDiagnosis(line: offset + 1, host: url.host ?? "未知来源",
+              result: await ManifestDiagnosticProbe.inspect(url))
+          }
+        }
+        for await report in group {
+          guard !Task.isCancelled, current?.id == source.id else {
+            group.cancelAll()
+            continue
+          }
+          manifestDiagnostics.append(report)
+          manifestDiagnostics.sort { $0.line < $1.line }
+        }
       }
     }
   }
@@ -289,6 +539,7 @@ final class Playback: ObservableObject {
       player.replaceCurrentItem(with: nil)
     }
   #endif
+
   private func watch(_ url: URL, source: Source, replay: Bool) async throws -> Bool {
     let isHuya = source.id.hasPrefix("https://www.huya.com/")
     if isHuya && !replay && url.host?.hasSuffix(".huya.com") == true {
@@ -305,16 +556,30 @@ final class Playback: ObservableObject {
     -> Bool
   {
     try Task.checkCancellation()
+    displayReady = false
+    let reportID = beginLine(url)
     if isHuya { item.preferredForwardBufferDuration = 5 }
+    let requiresTVPicture = TVDirectoryCatalog.isTV(source)
+    var videoEvidence = VideoStartupEvidence()
     // An audio clock alone must not mark a Huya video session as successful.
     var startupProbe: AVPlayerItemVideoOutput? =
       isHuya ? AVPlayerItemVideoOutput(pixelBufferAttributes: nil) : nil
     if let startupProbe { item.add(startupProbe) }
-    var health: VideoHealth? = source.id.hasPrefix("https://tv.cctv.com/") ? VideoHealth() : nil
+    // Unlike a running playback clock, output of a decoded pixel buffer is
+    // positive evidence that the video path is functioning at that instant.
+    var frameProbe: AVPlayerItemVideoOutput? =
+      source.isTelevision && !isHuya ? AVPlayerItemVideoOutput(pixelBufferAttributes: nil) : nil
+    if let frameProbe { item.add(frameProbe) }
+    var observedFrame = false
+    var recordedTV = false
+    var outcome: PlaybackDiagnosis?
+    var health: VideoHealth? = requiresTVPicture ? VideoHealth() : nil
     if let health { item.add(health.output) }
     // A live HLS item can remain readyToPlay after AVFoundation ends it.
     // An explicit user pause does not send either end notification.
     var ended = false
+    var failedEnd = false
+    var endError: Error?
     let endWatcher = Task {
       for await _ in NotificationCenter.default.notifications(
         named: AVPlayerItem.didPlayToEndTimeNotification, object: item)
@@ -324,10 +589,11 @@ final class Playback: ObservableObject {
       }
     }
     let errorWatcher = Task {
-      for await _ in NotificationCenter.default.notifications(
+      for await note in NotificationCenter.default.notifications(
         named: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
       {
-        ended = true
+        failedEnd = true
+        endError = note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error
         break
       }
     }
@@ -373,9 +639,20 @@ final class Playback: ObservableObject {
         let text = stats.joined(separator: "\n")
         if details != text { details = text }
       }
-      if item.status == .failed || (ended && isHuya) { break }
+      if item.status == .failed || failedEnd {
+        let status = item.errorLog()?.events.last(where: { (400...599).contains($0.errorStatusCode) })?.errorStatusCode
+        outcome = PlaybackDiagnosis.classify(error: item.error ?? endError, httpStatus: status)
+        break
+      }
+      if ended && (isHuya || (source.isTelevision && item.duration.isIndefinite)) {
+        outcome = .ended
+        break
+      }
       if isHuya && started && player.timeControlStatus == .waitingToPlayAtSpecifiedRate {
-        if let since = waitingSince, Date().timeIntervalSince(since) > 5 { break }
+        if let since = waitingSince, Date().timeIntervalSince(since) > 5 {
+          outcome = .stalled
+          break
+        }
         if waitingSince == nil { waitingSince = Date() }
       } else {
         waitingSince = nil
@@ -392,24 +669,56 @@ final class Playback: ObservableObject {
         {
           item.remove(probe)
           startupProbe = nil
+          observedFrame = true
+          updateLine(reportID, .videoDecoded, frame: true)
         } else {
           stalled += 1
           continue
         }
       }
+      if let probe = frameProbe, probe.hasNewPixelBuffer(forItemTime: position),
+        let pixel = probe.copyPixelBuffer(forItemTime: position, itemTimeForDisplay: nil) {
+        observedFrame = true
+        recordFrameDimensions(reportID, pixel)
+        updateLine(reportID, .videoDecoded, frame: true)
+        item.remove(probe)
+        frameProbe = nil
+      }
       if health?.looksCorrupted(position) == true {
-        throw Issue("央视线路持续花屏，当前网络下无法正常播放")
+        outcome = .corrupt
+        break
       }
       if let probe = health, probe.finished {
         item.remove(probe.output)
         health = nil
       }
+      if observedFrame && !recordedTV && health == nil && requiresTVPicture {
+        // Only an inspected picture can enter the TV history. A deleted
+        // custom source is excluded by the local history model.
+        TVViewingHistory.record(source, store: defaults)
+        setUnavailable(source, nil, fromProbe: false)
+        recordedTV = true
+      }
       let time = position.seconds
       if time.isFinite && time > 0
         && (!previous.isFinite || time - previous >= 0.1 || previous - time > 1)
       {
+        videoEvidence.observe(frame: observedFrame, advancing: !isPaused, interval: 0.4)
+        if requiresTVPicture && !videoEvidence.ready {
+          // A playing audio clock is not a usable TV picture. Keep the
+          // connecting state and try the next available source line if needed.
+          if videoEvidence.advancingWithoutFrame <= 0.5 { updateLine(reportID, .clockAdvanced) }
+          if videoEvidence.missingVideo {
+            outcome = .videoMissing
+            break
+          }
+          previous = time
+          stalled = 0
+          continue
+        }
         if !started {
           started = true
+          if !observedFrame { updateLine(reportID, .clockAdvanced) }
           defaults.set(try? JSONEncoder().encode(source), forKey: "last")
           message = ""
           syncPresence()
@@ -423,8 +732,13 @@ final class Playback: ObservableObject {
         stalled += 1
       }
     }
+    let status = started && item.error == nil && endError == nil ? nil
+      : item.errorLog()?.events.last(where: { (400...599).contains($0.errorStatusCode) })?.errorStatusCode
+    let finalOutcome = outcome ?? PlaybackDiagnosis.classify(
+      error: item.error ?? endError, httpStatus: status, fallback: started ? .stalled : .timeout)
+    updateLine(reportID, finalOutcome, frame: observedFrame)
     player.replaceCurrentItem(with: nil)
-    return started
+    return started && (!requiresTVPicture || (finalOutcome != .videoMissing && finalOutcome != .corrupt))
   }
 }
 
@@ -436,8 +750,9 @@ final class PlayerLayerView: UIView {
 struct Video: UIViewRepresentable {
   let player: AVPlayer
   var fillScreen = false
+  var onReadyChanged: (Bool) -> Void = { _ in }
 
-  func makeCoordinator() -> Coordinator { Coordinator() }
+  func makeCoordinator() -> Coordinator { Coordinator(onReadyChanged: onReadyChanged) }
 
   func makeUIView(context: Context) -> PlayerLayerView {
     let view = PlayerLayerView()
@@ -465,8 +780,15 @@ struct Video: UIViewRepresentable {
   final class Coordinator: NSObject, AVPictureInPictureControllerDelegate {
     private var pip: AVPictureInPictureController?
     private var activeObserver: NSObjectProtocol?
+    private var readyObservation: NSKeyValueObservation?
+    private let onReadyChanged: (Bool) -> Void
+    init(onReadyChanged: @escaping (Bool) -> Void) { self.onReadyChanged = onReadyChanged }
 
     func attach(to layer: AVPlayerLayer) {
+      readyObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+        let ready = layer.isReadyForDisplay
+        DispatchQueue.main.async { self?.onReadyChanged(ready) }
+      }
       guard AVPictureInPictureController.isPictureInPictureSupported() else { return }
       if let controller = AVPictureInPictureController(playerLayer: layer) {
         controller.delegate = self
@@ -484,6 +806,8 @@ struct Video: UIViewRepresentable {
     }
 
     func detach() {
+      readyObservation?.invalidate()
+      readyObservation = nil
       if let activeObserver {
         NotificationCenter.default.removeObserver(activeObserver)
         self.activeObserver = nil

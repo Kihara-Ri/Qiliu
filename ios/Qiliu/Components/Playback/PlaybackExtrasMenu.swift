@@ -25,6 +25,9 @@ struct PlaybackExtrasMenu: View {
           Label(statsOpen ? "隐藏播放数据" : "显示播放数据", systemImage: "waveform.path.ecg")
         }
       }
+      Button { model.diagnosticsOpen = true } label: {
+        Label("线路诊断", systemImage: "stethoscope")
+      }
       Button {
         actions.reconnect()
       } label: {
