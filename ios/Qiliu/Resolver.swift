@@ -37,8 +37,6 @@ struct Plan {
   var selected = ""
   var live: Bool? = true
   var replay = false
-  var lineQualityIDs: [String] = []
-  var routeDiagnostics: [LineDiagnosis] = []
 }
 
 enum Resolver {
@@ -93,24 +91,7 @@ enum Resolver {
         url.pathExtension.lowercased() == "m3u8",
         let master = try? await request(url.absoluteString).0, master.count < 2_000_000
       {
-        if source.id.hasPrefix("https://tv.cctv.com/"),
-          let text = String(data: master, encoding: .utf8) {
-          let available = CCTVPlaybackPolicy.variants(text, master: url)
-          let ordered = CCTVPlaybackPolicy.order(available, requested: quality)
-          if let first = ordered.first {
-            // Explicit published video variants instead of relying on the
-            // master's automatic rendition choice. Any access failure remains
-            // an error; no geographic or authorization workarounds.
-            plan.options = available.map { Quality($0.id, $0.label) }
-            plan.lines = ordered.map(\.url)
-            plan.lineQualityIDs = ordered.map(\.id)
-            plan.selected = first.id
-          } else {
-            plan = variants(plan, master, url, quality)
-          }
-        } else {
-          plan = variants(plan, master, url, quality)
-        }
+        plan = variants(plan, master, url, quality)
       }
       return plan
     }

@@ -27,6 +27,7 @@ actor TVDirectoryLoader {
         if args.contains("-uiTest") && (args.contains("-tvNavigationFixture") || args.contains("-tvDiagnosticsFixture")) {
           return Self.fixture()
         }
+        if PickerFixture.enabled { return PickerFixture.channels }
       #endif
       return try await Directory.load()
     }

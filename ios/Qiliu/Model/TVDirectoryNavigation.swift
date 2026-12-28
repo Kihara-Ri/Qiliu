@@ -129,8 +129,18 @@ enum TVDirectoryCatalog {
   }
 
   static func all(_ directory: [Source], favorites: [Source], recent: [Source]) -> [Source] {
-    let known = unique(Source.tv + TVPublicSources.channels + directory)
+    // 央视官方线路放不了：目录里有同一频道的其他线路时用目录的。
+    let listed = Set(directory.map(identity))
+    let known = unique(Source.tv.filter { !listed.contains(identity($0)) } + TVPublicSources.channels + directory)
     return unique((enrich(favorites, using: known) + enrich(recent, using: known) + known).map(TVPublicSources.preferred)).filter(isTV)
+  }
+
+  static func isCCTV(_ source: Source) -> Bool { identity(source).hasPrefix("channel:cctv") }
+
+  /// 首页固定频道，目录中有同一频道的其他央视线路时优先使用。
+  static func featured(_ directory: [Source]) -> [Source] {
+    Source.tv.map { fixed in directory.first { identity($0) == identity(fixed) } ?? fixed }
+      + TVPublicSources.channels.filter { $0.country == "CN" }
   }
 
   static func excluding(_ sources: [Source], shown: [Source]) -> [Source] {

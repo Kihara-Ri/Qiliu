@@ -4,6 +4,7 @@ import { FlvSession } from "./playback/flv-session";
 import { HlsDecodeError, HlsSession } from "./playback/hls-session";
 import { diag, resolveLiveStream } from "./playback/backend";
 import { bufferedAhead, bufferedRanges, bufferedResumePosition } from "./playback/buffer";
+import { blockedSource } from "./source-availability";
 import type { LiveStream, PlaybackPhase, PlaybackStats, PlaybackViewState } from "./playback/types";
 import {
   BILIBILI_BUFFER_WINDOW_MS,
@@ -113,6 +114,14 @@ export class PlaybackSupervisor {
   }
 
   start(source: string): void {
+    const blocked = blockedSource(source);
+    if (blocked) {
+      this.stop();
+      this.onState({
+        phase: "error", headline: "此频道无法播放", detail: blocked.detail, mutedByPolicy: false, blocked: true,
+      });
+      return;
+    }
     this.source = source;
     this.lineCursor = 0;
     this.requestedQualityValue = 0;

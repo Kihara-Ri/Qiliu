@@ -5,6 +5,7 @@ import SwiftUI
 struct ChannelBrowser: View {
   @EnvironmentObject var model: Playback
   @Environment(\.qiliuPalette) var palette
+  @Environment(\.accessibilityReduceMotion) var reduced
   @Binding var input: String
   @Binding var error: String
   @Binding var listTab: Int
@@ -21,6 +22,9 @@ struct ChannelBrowser: View {
   let onSubmit: () -> Void
   let onPlay: (Source) -> Void
   let onPlayHit: (Source) -> Void
+  /// 竖屏：收藏头像排和电视宫格合成一页，不分标签页。
+  var unified = false
+  @State private var allFavorites = false
 
   var body: some View {
     let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -54,6 +58,9 @@ struct ChannelBrowser: View {
         SearchResults(
           query: trimmed, hits: anchorHits, failures: anchorFailures, searching: searchingAnchors, channels: $channels, preferTelevision: listTab == 1, onRetry: onRetrySearch,
           onPlay: onPlay, onPlayHit: onPlayHit)
+      } else if unified {
+        unifiedPage
+          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       } else {
         Picker("选台列表", selection: $listTab) {
           Text("收藏").tag(0)
@@ -78,7 +85,44 @@ struct ChannelBrowser: View {
       }
     }
     .padding(.horizontal, 16)
-    .padding(.top, 12)
-    .padding(.bottom, 12)
+    .padding(.top, unified ? 0 : 12)
+    .padding(.bottom, unified ? 0 : 12)
+  }
+
+  @ViewBuilder private var unifiedPage: some View {
+    if allFavorites {
+      VStack(spacing: 8) {
+        HStack {
+          Button { showAllFavorites(false) } label: {
+            Label("返回", systemImage: "chevron.left").font(.footnote.weight(.medium))
+              .frame(minHeight: 36).contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityIdentifier("favoritesBack")
+          Spacer()
+          Text("全部收藏").font(.headline.weight(.semibold)).foregroundStyle(palette.ink)
+          Spacer()
+          Color.clear.frame(width: 44, height: 1)
+        }
+        if model.favorites.isEmpty {
+          ContentUnavailableView("暂无收藏", systemImage: "bookmark",
+            description: Text("长按主播头像或频道台标即可收藏"))
+        } else {
+          FavoriteList(active: mounted, onPlay: onPlay)
+        }
+      }
+      .transition(.move(edge: .trailing).combined(with: .opacity))
+    } else {
+      TVChannelList(
+        channels: $channels, filters: $filters, page: $tvPage, grid: true,
+        lead: AnyView(FavoriteStrip(active: mounted, onPlay: onPlay) { showAllFavorites(true) }),
+        onPlay: onPlay)
+        .transition(.opacity)
+    }
+  }
+
+  private func showAllFavorites(_ visible: Bool) {
+    focus.wrappedValue = false
+    withAnimation(reduced ? nil : .smooth(duration: 0.26)) { allFavorites = visible }
   }
 }

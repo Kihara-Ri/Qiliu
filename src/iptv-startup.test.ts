@@ -165,11 +165,11 @@ it("repairs four fatal HLS errors locally before requesting a new stream", async
 
 async function pendingHlsPlay(play = new Promise<void>(() => {})) {
   mocks.invoke.mockResolvedValueOnce({
-    platform: "cctv", format: "hls", isLive: true, url: "https://example.com/live.m3u8",
+    platform: "douyin", format: "hls", isLive: true, url: "https://example.com/live.m3u8",
     qualityOptions: [{ value: 480, label: "480p" }], lineCount: 1,
   });
   vi.mocked(video.play).mockReturnValueOnce(play);
-  supervisor.start("https://tv.cctv.com/live/cctv1/");
+  supervisor.start("https://live.douyin.com/123456");
   await settle();
   mocks.handlers.get(Events.MANIFEST_PARSED)!(Events.MANIFEST_PARSED, {});
   await settle();
@@ -225,4 +225,12 @@ it("preserves WebKit's decode failure when closing MediaSource aborts play", asy
   await settle();
   expect(states[states.length - 1].phase).toBe("error");
   expect(states[states.length - 1].detail).toContain("mediaSourceRequiresReset");
+});
+
+it("explains a scrambled broadcaster source without connecting or retrying", async () => {
+  supervisor.start("https://tv.cctv.com/live/cctv1/");
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(states[states.length - 1]).toMatchObject({ phase: "error", blocked: true });
+  expect(states[states.length - 1].detail).toContain("加密");
+  expect(mocks.invoke).not.toHaveBeenCalled();
 });

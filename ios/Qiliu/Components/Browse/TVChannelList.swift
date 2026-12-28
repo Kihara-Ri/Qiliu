@@ -9,6 +9,10 @@ struct TVChannelList: View {
   @Binding var channels: [Source]
   @Binding var filters: ChannelFilters
   @Binding var page: TVDirectoryPage
+  /// 竖屏用 4 列台标宫格；横屏和 iPad 抽屉保持列表。
+  var grid = false
+  /// 宫格首页顶部插入的内容（收藏头像排），跟着列表一起滚动。
+  var lead: AnyView? = nil
   let onPlay: (Source) -> Void
   @AppStorage("tvDirectory.quickRegions") private var quickSetting = TVQuickRegions.automatic
   @State private var recent = [Source]()
@@ -37,6 +41,16 @@ struct TVChannelList: View {
     TVDirectoryCatalog.regions(directory, preferred: preferred)
   }
 
+  private var featured: [Source] { TVDirectoryCatalog.featured(channels) }
+  /// 首页频道和央视区提前检查；其他地区的频道太多，播放时再判断。
+  private var probeTargets: [Source] {
+    switch page {
+    case .home: return TVDirectoryCatalog.unique(favorites + recentTV + featured + custom)
+    case .countries: return []
+    case .region(let country): return country == "CN" ? directory.filter(TVDirectoryCatalog.isCCTV) : []
+    }
+  }
+
   private func open(_ next: TVDirectoryPage) {
     withAnimation(reduced ? nil : .smooth(duration: 0.24)) {
       switch next {
@@ -52,7 +66,7 @@ struct TVChannelList: View {
   var body: some View {
     VStack(spacing: 8) {
       switch page {
-      case .home: homeHeader
+      case .home: if !grid { homeHeader }
       case .countries: drillHeader("全部频道") { open(.home) }
       case .region(let country):
         drillHeader(TVDirectoryCatalog.regionName(country)) { open(.countries) }
@@ -61,7 +75,7 @@ struct TVChannelList: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: 14) {
           switch page {
-          case .home: home
+          case .home: if grid { gridHome } else { home }
           case .countries: countryList
           case .region(let country): regionList(country)
           }
@@ -73,6 +87,7 @@ struct TVChannelList: View {
     }
     .modifier(TVDirectoryLoading(channels: $channels, error: $loadError, attempt: attempt))
     .onAppear { refreshPersonalSources() }
+    .task(id: probeTargets.map(\.id)) { await model.checkAvailability(probeTargets) }
     .onReceive(NotificationCenter.default.publisher(for: TVViewingHistory.changed)) { _ in refreshPersonalSources() }
     .onReceive(NotificationCenter.default.publisher(for: TVCustomSources.changed)) { _ in refreshPersonalSources() }
     .sheet(isPresented: $editingRegions) {
@@ -122,6 +137,85 @@ struct TVChannelList: View {
     }.padding(.horizontal, 4)
   }
 
+  private var gridHome: some View {
+    let shown = favorites + recentTV
+    let common = shown + TVDirectoryCatalog.excluding(featured, shown: shown)
+    return VStack(alignment: .leading, spacing: 10) {
+      if let lead { lead }
+
+      HStack(spacing: 2) {
+        Text("常用").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink)
+          .padding(.horizontal, 4)
+        ScrollView(.horizontal, showsIndicators: false) {
+          HStack(spacing: 2) {
+            ForEach(preferred, id: \.self) { country in
+              RegionTag(code: country) { open(.region(country)) }
+            }
+            Button { editingRegions = true } label: {
+              Image(systemName: preferred.isEmpty ? "plus" : "pencil")
+                .font(.caption).foregroundStyle(palette.muted)
+                .frame(width: 36, height: 36).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("编辑常用地区")
+            .accessibilityIdentifier("editTVRegions")
+          }
+        }
+        Button { open(.countries) } label: {
+          Label("全部频道", systemImage: "globe.asia.australia")
+            .font(.caption.weight(.medium)).foregroundStyle(palette.ink)
+            .padding(.horizontal, 10).frame(minHeight: 32)
+            .background(palette.fill, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityIdentifier("allTVCountries")
+      }
+
+      channelGrid(common)
+
+      HStack {
+        Text("自定义").font(.subheadline.weight(.semibold)).foregroundStyle(palette.ink)
+        Spacer()
+        Button(custom.isEmpty ? "添加" : "管理") { managingSources = true }
+          .font(.caption.weight(.medium)).foregroundStyle(palette.muted)
+          .frame(minWidth: 44, minHeight: 36, alignment: .trailing)
+          .accessibilityIdentifier("manageCustomTV")
+      }
+      .padding(.horizontal, 4)
+      if custom.isEmpty {
+        Text("添加自己的 HTTPS 源，或导入 M3U 频道列表。")
+          .font(.caption).foregroundStyle(palette.muted).padding(.horizontal, 4)
+      } else {
+        ChannelGrid(sources: customOrder) { source in
+          ChannelTile(
+            source: source, seen: TVViewingHistory.hasPlayed(source, in: recent),
+            onManage: { managingSources = true }
+          ) { onPlay(source) }
+        }
+      }
+      Text("绿点：本机曾检测到画面。灰色：目前放不了，点开看原因或重试。长按台标可收藏。")
+        .font(.caption2).foregroundStyle(palette.muted).padding(.horizontal, 4)
+    }
+    .padding(.horizontal, 2)
+  }
+
+  private func channelGrid(_ sources: [Source]) -> some View {
+    ChannelGrid(sources: sources) { source in
+      ChannelTile(source: source, seen: TVViewingHistory.hasPlayed(source, in: recent)) { onPlay(source) }
+    }
+  }
+
+  /// 同一组频道在竖屏是宫格，在抽屉里是一行一个。
+  @ViewBuilder
+  private func channelItems(_ sources: [Source]) -> some View {
+    if grid {
+      channelGrid(sources)
+    } else {
+      ForEach(sources) { row($0) }
+    }
+  }
+
   private var home: some View {
     VStack(alignment: .leading, spacing: 16) {
       if !favorites.isEmpty {
@@ -150,7 +244,7 @@ struct TVChannelList: View {
         }
       }
 
-      let curated = TVDirectoryCatalog.excluding(Source.tv + TVPublicSources.channels.filter { $0.country == "CN" }, shown: favorites + recentTV)
+      let curated = TVDirectoryCatalog.excluding(featured, shown: favorites + recentTV)
       if !curated.isEmpty {
         sectionHeader("精选电视", icon: "tv")
         VStack(spacing: 1) { ForEach(curated) { row($0) } }
@@ -191,15 +285,16 @@ struct TVChannelList: View {
   }
 
   private func customRow(_ source: Source) -> some View {
-    HStack(spacing: 8) {
+    let down = model.unavailability(source)
+    return HStack(spacing: 8) {
       Button {
         onPlay(source)
       } label: {
         HStack(spacing: 10) {
-          SourceAvatar(source: source, size: 36)
+          SourceAvatar(source: source, size: 36).unavailableStyle(down != nil)
           VStack(alignment: .leading, spacing: 3) {
-            Text(source.title).font(.subheadline).foregroundStyle(palette.ink).lineLimit(1)
-            Text(TVViewingHistory.hasPlayed(source, in: recent) ? "自定义 · 最近观看" : "自定义 · 待验证")
+            Text(source.title).font(.subheadline).foregroundStyle(down == nil ? palette.ink : palette.muted).lineLimit(1)
+            Text("自定义 · " + (down?.label ?? (TVViewingHistory.hasPlayed(source, in: recent) ? "最近观看" : "待验证")))
               .font(.caption).foregroundStyle(palette.muted)
           }
           Spacer()
@@ -290,17 +385,17 @@ struct TVChannelList: View {
       loading
 
       if country == "CN" {
-        let cctv = local.filter { TVDirectoryCatalog.identity($0).localizedCaseInsensitiveContains("channel:cctv") }
+        let cctv = local.filter(TVDirectoryCatalog.isCCTV)
         let news = TVDirectoryCatalog.excluding(local.filter { $0.categories?.contains("news") == true }, shown: cctv)
         let others = TVDirectoryCatalog.excluding(local, shown: cctv + news)
         if !cctv.isEmpty {
-          sectionHeader("央视", icon: "tv"); ForEach(cctv) { row($0) }
+          sectionHeader("央视", icon: "tv"); channelItems(cctv)
         }
-        if !news.isEmpty { sectionHeader("新闻", icon: "newspaper"); ForEach(news) { row($0) } }
-        if !others.isEmpty { sectionHeader("地方与其他频道", icon: "list.bullet"); ForEach(others) { row($0) } }
+        if !news.isEmpty { sectionHeader("新闻", icon: "newspaper"); channelItems(news) }
+        if !others.isEmpty { sectionHeader("地方与其他频道", icon: "list.bullet"); channelItems(others) }
       } else if !local.isEmpty {
         directoryLabel
-        ForEach(local) { row($0) }
+        channelItems(local)
       }
       if local.isEmpty && (!channels.isEmpty || !loadError.isEmpty) {
         Text("当前没有匹配的播放线路。").font(.footnote).foregroundStyle(palette.muted)

@@ -25,11 +25,6 @@ struct PlaybackExtrasMenu: View {
           Label(statsOpen ? "隐藏播放数据" : "显示播放数据", systemImage: "waveform.path.ecg")
         }
       }
-      if model.compatibilityAvailable && TVDirectoryCatalog.isTV(current) {
-        Button { model.switchPlaybackEngine() } label: {
-          Label(model.activeEngine == .compatibility ? "切换 AVPlayer" : "切换兼容内核", systemImage: "film.stack")
-        }
-      }
       Button { model.diagnosticsOpen = true } label: {
         Label("线路诊断", systemImage: "stethoscope")
       }

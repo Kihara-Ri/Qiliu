@@ -20,13 +20,6 @@ enum TVPublicSources {
   ]
 
   static func preferred(_ source: Source) -> Source {
-    // Old catalog bookmarks may store a stale mirror instead of the
-    // corresponding broadcaster route. Use the exact channel identity,
-    // not a title match; manual custom entries remain untouched.
-    if let channelID = ChannelLogoSelection.catalogID(source.id)?.lowercased(),
-      let canonical = Source.tv.first(where: { ChannelLogoSelection.catalogID($0.id)?.lowercased() == channelID }) {
-      return canonical
-    }
     guard let official = channels.first(where: { $0.id == source.id }) else { return source }
     var enriched = official
     enriched.avatar = source.avatar ?? official.avatar
