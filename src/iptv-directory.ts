@@ -151,6 +151,7 @@ function channelItem(channel: IptvChannel): SourceItem {
       ...(channel.labels.includes("Geo-blocked") ? ["地区限制"] : [])].filter(Boolean),
     image: channel.logo,
     tv: true,
+    region: channel.country || undefined,
   };
 }
 

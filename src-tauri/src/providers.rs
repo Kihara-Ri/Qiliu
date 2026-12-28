@@ -99,7 +99,7 @@ impl LiveClients {
             bilibili: BilibiliClient::new()?,
             douyu: DouyuClient::new()?,
             douyin: DouyinClient::new()?,
-            cctv: CctvClient::new()?,
+            cctv: CctvClient,
             twitch: TwitchClient::new()?,
         })
     }

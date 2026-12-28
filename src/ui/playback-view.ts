@@ -1,6 +1,7 @@
 import { LiveMediaSession } from "../live-media-session";
 import type { PlaybackPhase, PlaybackStats, PlaybackViewState } from "../playback-supervisor";
 import type { NormalizedSource } from "../source-library";
+import { blockedSource } from "../source-availability";
 import { StreamSelect } from "../stream-select";
 import { element } from "./dom";
 
@@ -60,6 +61,7 @@ export function createPlaybackView(app: HTMLElement, video: HTMLVideoElement, ac
   const statLine = element<HTMLElement>("stat-line");
   const statConnectionHealth = element<HTMLElement>("stat-connection-health");
   let currentPhase: PlaybackPhase = "idle";
+  let blocked = false;
   let statsOpen = false;
   let latestPlaybackStats: PlaybackStats | null = null;
   let sourcePreview: SourcePreview | null = null;
@@ -120,6 +122,7 @@ export function createPlaybackView(app: HTMLElement, video: HTMLVideoElement, ac
 
   function renderPlaybackState(state: PlaybackViewState, currentSource: NormalizedSource | null): void {
     currentPhase = state.phase;
+    blocked = state.blocked === true;
     updateRoomState();
     syncMediaSession();
     app.dataset.phase = state.phase;
@@ -144,7 +147,7 @@ export function createPlaybackView(app: HTMLElement, video: HTMLVideoElement, ac
     if (showNotice) {
       noticeTitle.textContent = state.headline;
       renderNoticeDetail(noticeDetail, humanizeNoticeParts(splitDots(state.detail)));
-      noticeRetry.hidden = !["error", "recovering"].includes(state.phase);
+      noticeRetry.hidden = state.blocked === true || !["error", "recovering"].includes(state.phase);
       noticeOther.hidden = !["offline", "error", "recovering"].includes(state.phase);
     }
   }
@@ -215,7 +218,7 @@ export function createPlaybackView(app: HTMLElement, video: HTMLVideoElement, ac
     currentRoomTitle.textContent = title;
     renderSegments(currentRoomAnchor, name
       ? [name, source.platformLabel]
-      : ["正在读取标题与主播信息"]);
+      : [blockedSource(source.source) ? source.platformLabel : "正在读取标题与主播信息"]);
     renderRoomFaces(sourcePreview?.image ?? "", name || title, tv);
     qualitySelect.disabled = true;
     lineSelect.disabled = true;
@@ -268,14 +271,18 @@ export function createPlaybackView(app: HTMLElement, video: HTMLVideoElement, ac
 
   function updateRoomState(): void {
     currentRoomState.dataset.state = currentPhase;
-    currentRoomState.textContent = phaseLabels[currentPhase];
+    currentRoomState.textContent = phaseLabel();
+  }
+
+  function phaseLabel(): string {
+    return blocked ? "无法播放" : phaseLabels[currentPhase];
   }
 
   return {
     renderPlaybackState, renderPlaybackStats, startSource,
     get stats() { return latestPlaybackStats; },
     get phase() { return currentPhase; },
-    get phaseLabel() { return phaseLabels[currentPhase]; },
+    get phaseLabel() { return phaseLabel(); },
     get selecting() { return qualitySelect.isOpen || lineSelect.isOpen; },
     closeSelectors() {
       qualitySelect.close(false);

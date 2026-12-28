@@ -10,7 +10,7 @@ struct MiniPlayerBar: View {
   let onTogglePlay: () -> Void
 
   private var status: String {
-    if !model.message.isEmpty { return model.failed ? "连接失败" : "正在连接" }
+    if !model.message.isEmpty { return model.failureLabel ?? "正在连接" }
     return model.isPaused ? "已暂停" : "正在看"
   }
 

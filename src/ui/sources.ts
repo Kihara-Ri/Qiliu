@@ -1,8 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { FavoriteLiveStatus } from "../favorite-live-status";
+import { blockedSource, TvFailures } from "../source-availability";
 import { IptvDirectory } from "../iptv-directory";
-import type { PlaybackPhase, PlaybackStats } from "../playback-supervisor";
+import type { PlaybackPhase, PlaybackStats, PlaybackViewState } from "../playback-supervisor";
 import type { SourcePreview } from "./playback-view";
 import { element, isPrimaryShortcut } from "./dom";
 import { createSourceRow, renderSaveButton, updateSourceRow, type RowGroup, type SourceItem } from "./favorite-row";
@@ -79,6 +80,8 @@ export function setupSources(actions: SourceActions) {
   let anchorSearchTimer: number | undefined;
   let anchorSearchSeq = 0;
 
+  const tvFailures = new TvFailures(window.localStorage);
+
   const favoriteLiveStatus = new FavoriteLiveStatus(
     source => invoke<boolean>("get_live_status", { source }),
     renderFavorites,
@@ -86,7 +89,7 @@ export function setupSources(actions: SourceActions) {
   function refreshVisibleFavorites(): void {
     if (document.hidden) return;
     // Television channels have no live check; playing one is the only real answer.
-    void favoriteLiveStatus.refresh(library.favorites.filter(favorite => favorite.platform !== "iptv"));
+    void favoriteLiveStatus.refresh(library.favorites.filter(favorite => !["iptv", "cctv"].includes(favorite.platform)));
   }
   const favoriteStatusTimer = window.setInterval(refreshVisibleFavorites, 10_000);
   document.addEventListener("visibilitychange", refreshVisibleFavorites);
@@ -156,7 +159,21 @@ export function setupSources(actions: SourceActions) {
       status: current ? actions.phaseLabel : "",
       group: groupOf(id),
       saved: isSaved(id),
+      unavailable: unavailable(id),
     });
+  }
+
+  function unavailable(id: string): string {
+    return blockedSource(id)?.label ?? tvFailures.label(id);
+  }
+
+  /** Remember how television channels went, so the lists can say which ones do not play. */
+  function notePlayback(state: PlaybackViewState): void {
+    if (currentSource?.platform === "iptv") {
+      if (state.phase === "playing") tvFailures.played(currentSource.id);
+      else if (state.phase === "error") tvFailures.failed(currentSource.id, state.headline, state.detail);
+    }
+    renderFavorites();
   }
 
   function groupOf(id: string): RowGroup {
@@ -164,6 +181,7 @@ export function setupSources(actions: SourceActions) {
       if (actions.phase === "offline") return "offline";
       if (["playing", "paused", "recovering"].includes(actions.phase)) return "live";
     }
+    if (unavailable(id)) return "offline";
     return id.startsWith("iptv:") ? "live" : favoriteLiveStatus.state(id);
   }
 
@@ -193,13 +211,14 @@ export function setupSources(actions: SourceActions) {
 
     // Without a single answer the split would only be a guess, so show one plain list.
     const rooms = library.favorites.filter(favorite => favorite.platform !== "iptv");
-    const known = rooms.some(favorite => groupOf(favorite.id) !== "unknown");
+    const known = rooms.some(favorite => groupOf(favorite.id) !== "unknown")
+      || library.favorites.some(favorite => unavailable(favorite.id));
     const nodes = !library.favorites.length ? [emptyFavorites()]
       : !known ? [...library.favorites.map(favorite => favoriteRows.get(favorite.id)!.row)]
         : [
           ...section("现在能看", groups.live),
           ...section("暂时查不到状态", groups.unknown),
-          ...section("未开播", groups.offline),
+          ...section(library.favorites.some(favorite => unavailable(favorite.id)) ? "未开播或无法播放" : "未开播", groups.offline),
         ];
     replaceNodes(favoritesList, nodes);
     refreshRows();
@@ -586,7 +605,7 @@ export function setupSources(actions: SourceActions) {
   }
 
   return {
-    restore, updateMetadata, renderFavorites, clearSearch, clearLobbySearch,
+    restore, updateMetadata, notePlayback, clearSearch, clearLobbySearch,
     focusLobbySearch() { lobbySearch.focus({ preventScroll: true }); lobbySearch.select(); },
     get current() { return currentSource; },
     get hasFavorites() { return library.favorites.length > 0; },

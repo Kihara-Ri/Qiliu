@@ -41,6 +41,16 @@ struct TVChannelList: View {
     TVDirectoryCatalog.regions(directory, preferred: preferred)
   }
 
+  private var featured: [Source] { TVDirectoryCatalog.featured(channels) }
+  /// 首页频道和央视区提前检查；其他地区的频道太多，播放时再判断。
+  private var probeTargets: [Source] {
+    switch page {
+    case .home: return TVDirectoryCatalog.unique(favorites + recentTV + featured + custom)
+    case .countries: return []
+    case .region(let country): return country == "CN" ? directory.filter(TVDirectoryCatalog.isCCTV) : []
+    }
+  }
+
   private func open(_ next: TVDirectoryPage) {
     withAnimation(reduced ? nil : .smooth(duration: 0.24)) {
       switch next {
@@ -77,6 +87,7 @@ struct TVChannelList: View {
     }
     .modifier(TVDirectoryLoading(channels: $channels, error: $loadError, attempt: attempt))
     .onAppear { refreshPersonalSources() }
+    .task(id: probeTargets.map(\.id)) { await model.checkAvailability(probeTargets) }
     .onReceive(NotificationCenter.default.publisher(for: TVViewingHistory.changed)) { _ in refreshPersonalSources() }
     .onReceive(NotificationCenter.default.publisher(for: TVCustomSources.changed)) { _ in refreshPersonalSources() }
     .sheet(isPresented: $editingRegions) {
@@ -128,8 +139,7 @@ struct TVChannelList: View {
 
   private var gridHome: some View {
     let shown = favorites + recentTV
-    let common = shown + TVDirectoryCatalog.excluding(
-      Source.tv + TVPublicSources.channels.filter { $0.country == "CN" }, shown: shown)
+    let common = shown + TVDirectoryCatalog.excluding(featured, shown: shown)
     return VStack(alignment: .leading, spacing: 10) {
       if let lead { lead }
 
@@ -184,7 +194,7 @@ struct TVChannelList: View {
           ) { onPlay(source) }
         }
       }
-      Text("绿点：本机曾检测到画面。长按台标可收藏。")
+      Text("绿点：本机曾检测到画面。灰色：目前放不了，点开看原因或重试。长按台标可收藏。")
         .font(.caption2).foregroundStyle(palette.muted).padding(.horizontal, 4)
     }
     .padding(.horizontal, 2)
@@ -234,7 +244,7 @@ struct TVChannelList: View {
         }
       }
 
-      let curated = TVDirectoryCatalog.excluding(Source.tv + TVPublicSources.channels.filter { $0.country == "CN" }, shown: favorites + recentTV)
+      let curated = TVDirectoryCatalog.excluding(featured, shown: favorites + recentTV)
       if !curated.isEmpty {
         sectionHeader("精选电视", icon: "tv")
         VStack(spacing: 1) { ForEach(curated) { row($0) } }
@@ -275,15 +285,16 @@ struct TVChannelList: View {
   }
 
   private func customRow(_ source: Source) -> some View {
-    HStack(spacing: 8) {
+    let down = model.unavailability(source)
+    return HStack(spacing: 8) {
       Button {
         onPlay(source)
       } label: {
         HStack(spacing: 10) {
-          SourceAvatar(source: source, size: 36)
+          SourceAvatar(source: source, size: 36).unavailableStyle(down != nil)
           VStack(alignment: .leading, spacing: 3) {
-            Text(source.title).font(.subheadline).foregroundStyle(palette.ink).lineLimit(1)
-            Text(TVViewingHistory.hasPlayed(source, in: recent) ? "自定义 · 最近观看" : "自定义 · 待验证")
+            Text(source.title).font(.subheadline).foregroundStyle(down == nil ? palette.ink : palette.muted).lineLimit(1)
+            Text("自定义 · " + (down?.label ?? (TVViewingHistory.hasPlayed(source, in: recent) ? "最近观看" : "待验证")))
               .font(.caption).foregroundStyle(palette.muted)
           }
           Spacer()
@@ -374,7 +385,7 @@ struct TVChannelList: View {
       loading
 
       if country == "CN" {
-        let cctv = local.filter { TVDirectoryCatalog.identity($0).localizedCaseInsensitiveContains("channel:cctv") }
+        let cctv = local.filter(TVDirectoryCatalog.isCCTV)
         let news = TVDirectoryCatalog.excluding(local.filter { $0.categories?.contains("news") == true }, shown: cctv)
         let others = TVDirectoryCatalog.excluding(local, shown: cctv + news)
         if !cctv.isEmpty {

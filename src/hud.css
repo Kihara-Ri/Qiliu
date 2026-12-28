@@ -1,6 +1,9 @@
 /* Title, playback controls and stream stats over the picture. */
 .hud {
   --hud-surface: rgb(18 19 21 / 84%);
+  /* Matches iOS QiliuPalette.hudScrimTop / hudScrimBottom. */
+  --hud-scrim-top: rgb(0 0 0 / 56%);
+  --hud-scrim-bottom: rgb(0 0 0 / 72%);
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -11,8 +14,8 @@
   opacity: 0;
   visibility: hidden;
   background:
-    linear-gradient(180deg, rgb(0 0 0 / 56%), transparent 130px),
-    linear-gradient(0deg, rgb(0 0 0 / 48%), transparent 130px);
+    linear-gradient(180deg, var(--hud-scrim-top), transparent 130px),
+    linear-gradient(0deg, var(--hud-scrim-bottom), transparent 170px);
   transition:
     right 420ms var(--ease-toggle),
     bottom 420ms var(--ease-toggle),

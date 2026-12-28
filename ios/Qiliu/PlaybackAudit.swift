@@ -3,61 +3,6 @@
   import Foundation
 
   extension Playback {
-    // Bounded native-viewing check of the existing broadcaster-published
-    // news channel; no external relay, recording, audio capture, or saved frames.
-    func officialTVAudit(channel: Int) async {
-      guard Source.tv.indices.contains(channel) else { return }
-      let log = URL.documentsDirectory.appending(path: channel == 0 ? "official-cctv1-audit.txt" : "official-news-audit.txt")
-      let source = Source.tv[channel]
-      play(source, preferCompatibility: false)
-      var previousItem: AVPlayerItem?
-      var probe: VideoHealth?
-      var startTime: Double?
-      var lastTime: Double = 0
-      var readySamples = 0
-      var validContent = false
-      var outcome = "UNVERIFIED"
-      let until = Date().addingTimeInterval(80)
-      while Date() < until {
-        try? await Task.sleep(for: .milliseconds(400))
-        if failed { outcome = "FAILED " + message; break }
-        guard activeEngine == .native, let item = player.currentItem else { continue }
-        if previousItem !== item {
-          if let old = previousItem, let probe { old.remove(probe.output) }
-          probe = VideoHealth()
-          if let probe { item.add(probe.output) }
-          previousItem = item
-          startTime = nil
-          readySamples = 0
-          validContent = false
-        }
-        let now = item.currentTime()
-        if var sample = probe, !sample.finished {
-          if sample.looksCorrupted(now) || sample.persistentBlack {
-            readySamples = 0
-          }
-          validContent = sample.validPicture
-          probe = sample
-        }
-        if displayReady && lineDiagnostics.last?.observedFrame == true && now.seconds.isFinite {
-          if startTime == nil { startTime = now.seconds }
-          lastTime = now.seconds
-          readySamples += 1
-          if validContent && lastTime-(startTime ?? lastTime) >= 10 && readySamples >= 20 {
-            outcome = "PASS"
-            break
-          }
-        }
-      }
-      if let item = previousItem, let probe { item.remove(probe.output) }
-      let rows = lineDiagnostics.map {
-        "\($0.qualityLabel ?? "-") \($0.engineLabel ?? "-") \($0.result.title) decoded=\($0.observedFrame) display=\($0.displayReady) dimensions=\($0.dimensions ?? "-")"
-      }
-      let text = ([outcome, "\(source.title) local native audit displaySamples=\(readySamples) mediaSeconds=\(lastTime-(startTime ?? lastTime)) contentValidated=\(validContent)"] + rows + ["DONE"]).joined(separator: "\n")
-      try? text.write(to: log, atomically: true, encoding: .utf8)
-      endAuditSample()
-    }
-
     // Opt-in integration run on the actual SwiftUI player's AVPlayer. Never save frames or media URLs.
     func audit() async {
       let log = URL.documentsDirectory.appending(path: "playback-audit.txt")

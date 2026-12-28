@@ -56,19 +56,7 @@ extension Viewer {
 
       // Subtle top/bottom gradient scrim when HUD is visible
       if model.current != nil {
-        VStack(spacing: 0) {
-          LinearGradient(
-            colors: [Color.black.opacity(0.56), Color.clear],
-            startPoint: .top, endPoint: .bottom
-          )
-          .frame(height: 100)
-          Spacer()
-          LinearGradient(
-            colors: [Color.clear, Color.black.opacity(0.5)],
-            startPoint: .top, endPoint: .bottom
-          )
-          .frame(height: 100)
-        }
+        HUDScrim()
         .ignoresSafeArea()
         .opacity(hudVisible ? 1 : 0)
         .animation(reduced ? nil : .easeOut(duration: 0.22), value: hudVisible)
