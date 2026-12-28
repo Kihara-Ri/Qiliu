@@ -24,22 +24,30 @@ struct TVChannelList: View {
   @State private var countryQuery = ""
 
   private var preferred: [String] { TVQuickRegions.current(quickSetting) }
-  private var directory: [Source] {
-    TVDirectoryCatalog.unique(custom + TVDirectoryCatalog.all(channels, favorites: model.favorites.filter { !TVCustomSources.isCustom($0) },
-      recent: recent.filter { !TVCustomSources.isCustom($0) }))
+  private struct Inputs: Equatable {
+    let channels, custom, recent, favorites: [Source]
+    let preferred: [String]
   }
-  private var favorites: [Source] {
-    TVDirectoryCatalog.enrich(model.favorites, using: directory + custom)
-      .filter { !TVCustomSources.isCustom($0) }
+  private struct Lists {
+    let directory, favorites, recentTV: [Source]
+    let regions: [TVRegionSummary]
   }
-  private var recentTV: [Source] {
-    Array(TVDirectoryCatalog.excluding(
-      TVDirectoryCatalog.enrich(recent, using: directory + custom)
-        .filter { !TVCustomSources.isCustom($0) }, shown: favorites).prefix(6))
+  @State private var memo = Memo<Inputs, Lists>()
+  private var lists: Lists {
+    memo(Inputs(channels: channels, custom: custom, recent: recent, favorites: model.favorites, preferred: preferred)) {
+      let saved = model.favorites.filter { !TVCustomSources.isCustom($0) }
+      let watched = recent.filter { !TVCustomSources.isCustom($0) }
+      let directory = TVDirectoryCatalog.unique(custom + TVDirectoryCatalog.all(channels, favorites: saved, recent: watched))
+      let favorites = TVDirectoryCatalog.enrich(saved, using: directory)
+      let recentTV = TVDirectoryCatalog.excluding(TVDirectoryCatalog.enrich(watched, using: directory), shown: favorites)
+      return Lists(directory: directory, favorites: favorites, recentTV: Array(recentTV.prefix(6)),
+        regions: TVDirectoryCatalog.regions(directory, preferred: preferred))
+    }
   }
-  private var regions: [TVRegionSummary] {
-    TVDirectoryCatalog.regions(directory, preferred: preferred)
-  }
+  private var directory: [Source] { lists.directory }
+  private var favorites: [Source] { lists.favorites }
+  private var recentTV: [Source] { lists.recentTV }
+  private var regions: [TVRegionSummary] { lists.regions }
 
   private var featured: [Source] { TVDirectoryCatalog.featured(channels) }
   /// 首页频道和央视区提前检查；其他地区的频道太多，播放时再判断。

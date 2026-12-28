@@ -4,6 +4,8 @@ import Foundation
 /// segment, media, key or license URIs inside the manifest.
 enum ManifestDiagnosticProbe {
   static func inspect(_ url: URL, timeout: TimeInterval = 8) async -> PlaybackDiagnosis {
+    // 系统只对媒体播放放开 http，清单文本检查仍走 https。
+    if url.scheme == "http" { return .unknown("未加密的 http 线路只在播放时检查。") }
     guard url.scheme == "https", url.pathExtension.lowercased() == "m3u8",
       url.user == nil, url.password == nil else { return .notHLS }
     var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)

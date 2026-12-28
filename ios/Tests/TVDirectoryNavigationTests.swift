@@ -21,7 +21,8 @@ struct TVDirectoryNavigationTests {
     let tv = TVDirectoryCatalog.all([dupe, jp, news, us, saved], favorites: [], recent: [])
     expect(tv.filter { TVDirectoryCatalog.identity($0) == TVDirectoryCatalog.identity(cctv) }.count == 1, "Dedup CCTV across builtin and catalog")
     expect(TVDirectoryCatalog.all([dupe], favorites: [], recent: []).first(where: { TVDirectoryCatalog.identity($0) == TVDirectoryCatalog.identity(cctv) })?.id == dupe.id, "A real directory route outranks the scrambled broadcaster route")
-    expect(TVDirectoryCatalog.featured([]).first == cctv && TVDirectoryCatalog.featured([dupe]).first == dupe, "Featured CCTV uses a directory route when there is one")
+    expect(TVDirectoryCatalog.featured([]).first == cctv && TVDirectoryCatalog.featured([dupe]).first?.lines == dupe.lines
+      && TVDirectoryCatalog.featured([dupe]).first?.title == cctv.title, "Featured CCTV keeps its name and uses directory lines when there are some")
     expect(TVDirectoryCatalog.excluding([jp, news], shown: [jp]).map(\.id) == [news.id], "No nearby duplicated cards")
     expect(TVDirectoryCatalog.regions(tv, preferred: ["JP", "CN"]).first?.code == "JP", "Preferred locale ordering")
     expect(TVDirectoryCatalog.regions(tv, preferred: []).first(where: { $0.code == "JP" })?.count == 5, "Country count from unique entries including publisher feeds")
@@ -35,6 +36,20 @@ struct TVDirectoryNavigationTests {
     for alias in ["东京台", "テレ東", "东京电视台", "TV Tokyo"] {
       expect(TVDirectoryCatalog.nativeSearch(alias, sources: tv, favoriteIDs: [], recent: [], preferred: []).first?.id == jp.id, "TV Tokyo native alias")
     }
+
+    let http = URL(string: "http://203.0.114.5:82/live/cctv1hd.m3u8")!
+    expect(Directory.isPublicStream(http), "Directory accepts public http lines like the desktop app")
+    for bad in ["http://192.168.1.2/a.m3u8", "http://127.0.0.1/a.m3u8", "http://10.0.0.1/a.m3u8", "http://172.20.0.1/a.m3u8",
+      "http://nas.local/a.m3u8", "http://u:p@example.com/a.m3u8", "ftp://example.com/a.m3u8", "http://1.2.3/a.m3u8"] {
+      expect(!Directory.isPublicStream(URL(string: bad)!), "Reject \(bad)")
+    }
+    expect(Directory.ordered([http, dupe.lines[0]]) == [dupe.lines[0], http], "Encrypted lines are tried first")
+    var listed = dupe
+    listed.lines = [http]
+    let saved1 = TVDirectoryCatalog.enrich([cctv], using: [listed]).first!
+    expect(saved1.id == cctv.id && saved1.lines == [http], "A saved broadcaster entry takes the directory's current lines")
+    expect(TVAvailability.blocked(saved1) == nil && TVAvailability.blocked(cctv) != nil, "Another line unblocks the channel")
+    expect(TVDirectoryCatalog.refreshed(jp, with: listed) == jp, "Never borrow another channel's lines")
 
     let publicSource = TVPublicSources.channels.first!
     let stale = source(publicSource.id, "Old mirror", "JP")

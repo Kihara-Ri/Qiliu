@@ -42,7 +42,7 @@
     static var unavailable: [String: TVAvailability.Record] {
       let failures: [(Source, PlaybackDiagnosis)] = [(channels[1], .http(404)), (channels[3], .timeout)]
       return Dictionary(uniqueKeysWithValues: failures.map { source, result in
-        (source.id, .init(reason: TVAvailability.reason(for: result)!, lines: source.lines, date: Date(), fromProbe: false))
+        (TVDirectoryCatalog.identity(source), .init(reason: TVAvailability.reason(for: result)!, lines: source.lines, date: Date(), fromProbe: false))
       })
     }
     static var video: URL? {

@@ -17,16 +17,18 @@ export interface RecoveryDecision extends RecoveryHistory {
 /**
  * An isolated failure refreshes the signed URL on the same CDN. A line is only
  * rotated when the refreshed connection fails again within a short window.
+ * Before the first picture there is nothing to preserve, so try the next line at once.
  */
 export function decideRecoveryLine(
   history: RecoveryHistory,
   now: number,
   lineCount: number,
+  startingUp = false,
 ): RecoveryDecision {
   const stillInFailureWindow = history.lastFailureAt > 0
     && now - history.lastFailureAt <= LINE_FAILURE_WINDOW_MS;
   const failures = (stillInFailureWindow ? history.failuresOnCurrentLine : 0) + 1;
-  const switchLine = lineCount > 1 && failures >= SAME_LINE_FAILURES_BEFORE_SWITCH;
+  const switchLine = lineCount > 1 && failures >= (startingUp ? 1 : SAME_LINE_FAILURES_BEFORE_SWITCH);
 
   return {
     switchLine,

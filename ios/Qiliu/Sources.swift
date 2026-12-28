@@ -111,6 +111,29 @@ enum Directory {
     return try JSONDecoder().decode(T.self, from: data)
   }
 
+  /// 与桌面一致：目录线路接受公网的 http 和 https，不接受账号信息、本机和内网地址。
+  static func isPublicStream(_ url: URL) -> Bool {
+    guard url.scheme == "https" || url.scheme == "http", url.pathExtension.lowercased() == "m3u8",
+      url.user == nil, url.password == nil, let host = url.host?.lowercased(),
+      host.contains("."), !host.hasSuffix(".local"), !host.hasSuffix(".localhost"),
+      !host.hasSuffix(".internal"), !host.hasSuffix(".lan")
+    else { return false }
+    let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+    guard parts.allSatisfy({ $0.allSatisfy(\.isNumber) }) else { return true }
+    let ip = parts.compactMap { UInt8($0) }
+    guard parts.count == 4, ip.count == 4 else { return false }
+    switch (ip[0], ip[1]) {
+    case (0, _), (10, _), (127, _), (224..., _), (100, 64...127), (169, 254), (172, 16...31),
+      (192, 168), (192, 0), (198, 18...19): return false
+    default: return true
+    }
+  }
+
+  /// 加密线路排在前面，其余保持目录顺序。
+  static func ordered(_ lines: [URL]) -> [URL] {
+    lines.filter { $0.scheme == "https" } + lines.filter { $0.scheme != "https" }
+  }
+
   static func load() async throws -> [Source] {
     async let channels: [Channel] = fetch("channels")
     async let streams: [Stream] = fetch("streams")
@@ -122,7 +145,7 @@ enum Directory {
     var grouped = [String: [URL]]()
     for stream in try await streams {
       guard let id = stream.channel, let url = URL(string: stream.url),
-        url.scheme == "https", url.pathExtension.lowercased() == "m3u8",
+        isPublicStream(url),
         !(grouped[id]?.contains(url) ?? false)
       else { continue }
       // This exact directory entry showed 花垣综合 in the Dec 25 playback check.
@@ -138,7 +161,7 @@ enum Directory {
         return nil
       }
       return Source(
-        title: channel.name + " · " + channel.country, id: "iptv:" + channel.id, lines: lines,
+        title: channel.name + " · " + channel.country, id: "iptv:" + channel.id, lines: ordered(lines),
         country: channel.country, categories: channel.categories,
         languages: languages[channel.id]?.sorted(), aliases: channel.alt_names)
     }

@@ -110,15 +110,25 @@ enum TVDirectoryCatalog {
     return sources.filter { seen.insert(identity($0)).inserted }
   }
 
-  /// Saved/recent sources preserve the user's chosen exact route ID. The live
-  /// directory may enrich a saved source's missing metadata, never replace its URLs.
+  /// Saved entries keep their own ID, but take the directory's current lines: lines
+  /// stored earlier go stale, and older versions never stored the http ones.
+  static func refreshed(_ source: Source, with fresh: Source?) -> Source {
+    guard let fresh, !fresh.lines.isEmpty, !TVCustomSources.isCustom(source),
+      identity(source) == identity(fresh) else { return source }
+    var result = source
+    result.lines = fresh.lines
+    return result
+  }
+
   static func enrich(_ saved: [Source], using directory: [Source]) -> [Source] {
+    let wanted = Set(saved.map(identity))
+    guard !wanted.isEmpty else { return [] }
     var metadata = [String: Source]()
-    for source in directory { if metadata[identity(source)] == nil { metadata[identity(source)] = source } }
+    for source in directory where wanted.contains(identity(source)) { if metadata[identity(source)] == nil { metadata[identity(source)] = source } }
     return unique(saved.filter(isTV)).map { source in
       guard let fresh = metadata[identity(source)] else { return source }
       if TVCustomSources.isCustom(source) { return fresh }
-      var enriched = source
+      var enriched = refreshed(source, with: fresh)
       enriched.avatar = source.avatar ?? fresh.avatar
       enriched.country = source.country ?? fresh.country
       enriched.categories = source.categories ?? fresh.categories
@@ -137,9 +147,9 @@ enum TVDirectoryCatalog {
 
   static func isCCTV(_ source: Source) -> Bool { identity(source).hasPrefix("channel:cctv") }
 
-  /// 首页固定频道，目录中有同一频道的其他央视线路时优先使用。
+  /// 首页固定频道保留自己的名称，目录中有同一频道的其他线路时用目录的线路。
   static func featured(_ directory: [Source]) -> [Source] {
-    Source.tv.map { fixed in directory.first { identity($0) == identity(fixed) } ?? fixed }
+    Source.tv.map { fixed in refreshed(fixed, with: directory.first { identity($0) == identity(fixed) }) }
       + TVPublicSources.channels.filter { $0.country == "CN" }
   }
 

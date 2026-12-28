@@ -4,7 +4,7 @@
 //! broadcaster scrambles the picture, so a standard decoder shows nothing usable.
 //! The other channels have no public stream. Nothing is requested here.
 
-const MESSAGE: &str = "央视官方直播的画面经过加密，应用内无法播放，请在央视网或央视频观看";
+const MESSAGE: &str = "央视官方直播的画面经过加密，无法播放；可在“电视”里搜索同名频道，试试其他线路";
 
 pub struct CctvClient;
 

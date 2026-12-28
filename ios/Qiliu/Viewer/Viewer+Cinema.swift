@@ -52,6 +52,7 @@ extension Viewer {
       } else if !model.message.isEmpty {
         PlaybackNotice(compact: false, onBrowse: { revealList(true) })
           .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .modifier(PlaybackCover())
       }
 
       // Subtle top/bottom gradient scrim when HUD is visible

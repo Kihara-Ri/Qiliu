@@ -83,6 +83,8 @@ extension Viewer {
       if !model.message.isEmpty {
         PlaybackNotice(compact: true)
           .padding(.top, 44)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .modifier(PlaybackCover())
       }
 
       VStack(spacing: 0) {

@@ -105,7 +105,7 @@ Shared/
 - 常用／搜索／自定义频道模型使用无网络的合成测试：
   ```sh
   swiftc ios/Qiliu/Sources.swift ios/Qiliu/Resolver.swift \
-    ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,TVPublicSources,PlaybackDiagnosis}.swift \
+    ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,TVPublicSources,PlaybackDiagnosis,TVAvailability}.swift \
     ios/Tests/{TVDirectoryTestSupport,TVDirectoryNavigationTests}.swift -o /tmp/qiliu-tv-directory-tests
   /tmp/qiliu-tv-directory-tests
   ```
@@ -118,6 +118,8 @@ Shared/
 
 - 列表里台标去色变灰，名称下写明原因（如「官方加密」「线路已失效」「源站拒绝访问」「只有声音」「画面异常」）；仍可点开看说明或重试。
 - 央视官方线路（CCTV-1／13，流名带 `cdrm`）的画面经过加扰，AVPlayer 与 VLC 都只能放出声音，2026-12-29 实测确认。应用不再连接这些线路，也不解扰；目录或自定义频道里有同一频道的其他线路时照常播放。
+- 目录线路接受公网 `http` 与 `https`，不接受本机、内网地址和账号信息。`http` 只对媒体播放放开（`NSAllowsArbitraryLoadsForMedia`），其他请求仍为 HTTPS。模拟器不支持该例外，`http` 线路须在真机上验证。`http` 线路不加密，同一网络可看到或改动内容，来源多为第三方转播，可用性与授权由源站决定。CCTV-1、CCTV-6 等频道主要依靠这些线路。
+- 收藏和续播沿用频道身份，线路取目录中的现行线路。
 - 其他频道播放失败时在本机记录原因，6 小时后过期，线路变化或重新出画后立即清除。本机断网、播放中途停住不记录。
 - 打开电视首页和中国央视区时，后台读取清单文本（最多 40 个频道、同时 4 个、每个频道 30 分钟一次），只有源站明确返回 404、410、451、5xx 或地区限制才提前置灰。
 - 测试：`swiftc ios/Qiliu/{Sources,Resolver}.swift ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,TVPublicSources,PlaybackDiagnosis,TVAvailability}.swift ios/Tests/{TVDirectoryTestSupport,TVAvailabilityTests}.swift -o /tmp/qiliu-tv-availability && /tmp/qiliu-tv-availability`
@@ -134,7 +136,7 @@ Shared/
 | 抖音 | 解析公开页面嵌入的 roomStore 数据。短链接仅在跳转后有同样数据时可用 |
 | Twitch | 公开频道的访问令牌和 HLS 主列表，按视频变体选择清晰度 |
 | 央视 | 官方线路画面加扰，标为「官方加密」并置灰，不连接 |
-| IPTV | 按目录中可用的 HTTPS 线路尝试，节目、画质及地区限制由各源站决定 |
+| IPTV | 按目录中可用的 HTTP(S) 线路依次尝试（与桌面一致，HTTPS 优先），节目、画质及地区限制由各源站决定 |
 
 ## 本机验证
 

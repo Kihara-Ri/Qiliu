@@ -145,8 +145,12 @@ export function createPlaybackView(app: HTMLElement, video: HTMLVideoElement, ac
     playbackNotice.hidden = !showNotice;
     playbackNotice.dataset.phase = state.phase;
     if (showNotice) {
+      // 还没有画面时整块盖住；播放中途缓冲仍透出当前画面。
+      playbackNotice.classList.toggle("is-cover", !hasPicture);
       noticeTitle.textContent = state.headline;
-      renderNoticeDetail(noticeDetail, humanizeNoticeParts(splitDots(state.detail)));
+      // 只翻译失败原因；连接中的副标题是频道名，不含中文也不是报错。
+      const parts = splitDots(state.detail);
+      renderNoticeDetail(noticeDetail, ["recovering", "error"].includes(state.phase) ? humanizeNoticeParts(parts) : parts);
       noticeRetry.hidden = state.blocked === true || !["error", "recovering"].includes(state.phase);
       noticeOther.hidden = !["offline", "error", "recovering"].includes(state.phase);
     }

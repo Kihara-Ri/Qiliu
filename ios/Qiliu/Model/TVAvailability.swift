@@ -36,7 +36,7 @@ enum TVAvailability {
 
   static func current(_ source: Source, in records: [String: Record], now: Date = Date()) -> TVUnavailability? {
     if let fixed = blocked(source) { return fixed }
-    guard let record = records[source.id], record.lines == source.lines,
+    guard let record = records[TVDirectoryCatalog.identity(source)], record.lines == source.lines,
       isFresh(record, now: now) else { return nil }
     return record.reason
   }

@@ -43,6 +43,8 @@ final class Playback: ObservableObject {
   private var session: Task<Void, Never>?
   private var manifestTask: Task<Void, Never>?
   private var probedAt = [String: Date]()
+  /// 频道目录里的现行线路，按频道归并；旧收藏和续播据此换成新线路。
+  @Published private var directory = [String: Source]()
   private var audioObservers: [NSObjectProtocol] = []
 
   init() {
@@ -261,6 +263,23 @@ final class Playback: ObservableObject {
     )
   }
 
+  func adoptDirectory(_ sources: [Source]) {
+    guard directory.isEmpty, !sources.isEmpty else { return }
+    directory = Dictionary(sources.map { (TVDirectoryCatalog.identity($0), $0) }, uniquingKeysWith: { a, _ in a })
+  }
+
+  private func loadDirectory() async {
+    guard directory.isEmpty, let sources = try? await TVDirectoryLoader.shared.load() else { return }
+    adoptDirectory(sources)
+  }
+
+  /// 实际会播放的频道：发布方线路优先，其余用目录里的现行线路。
+  private func effective(_ source: Source) -> Source {
+    let preferred = TVPublicSources.preferred(source)
+    if TVPublicSources.channels.contains(where: { $0.id == preferred.id }) { return preferred }
+    return TVDirectoryCatalog.refreshed(preferred, with: directory[TVDirectoryCatalog.identity(preferred)])
+  }
+
   func play(_ requestedSource: Source, start: Int = 0, quality: String? = nil) {
     // Reuse a custom channel's current metadata, not an old URL from a
     // previously saved history or resume entry. Never revive a deleted source.
@@ -269,7 +288,7 @@ final class Playback: ObservableObject {
       notice = "此自定义频道已删除"
       return
     }
-    let source = TVPublicSources.preferred(resolvedSource)
+    let source = effective(resolvedSource)
     let wanted = quality ?? (source.id == current?.id ? selected : "")
     manifestTask?.cancel()
     probingManifests = false
@@ -289,12 +308,20 @@ final class Playback: ObservableObject {
     index = 0
     lines = []
     failed = false
-    if let blocked = TVAvailability.blocked(source) {
-      session = nil
-      failed = true
-      message = blocked.detail
-      resolutionDiagnostic = .protected(blocked.detail)
+    if TVAvailability.blocked(source) != nil, directory.isEmpty {
+      // 官方线路放不了，先看目录里有没有同一频道的其他线路。
+      message = "正在查找可用线路…"
       syncPresence()
+      session = Task {
+        await loadDirectory()
+        guard !Task.isCancelled else { return }
+        if TVAvailability.blocked(effective(source)) == nil { play(source) } else { showBlocked(source) }
+      }
+      return
+    }
+    if TVAvailability.blocked(source) != nil {
+      session = nil
+      showBlocked(source)
       return
     }
     message = "正在连接…"
@@ -308,7 +335,10 @@ final class Playback: ObservableObject {
         let limit = isHuya ? 4 : 1
         while renewals <= limit {
           try Task.checkCancellation()
-          let resolved = try await Resolver.resolve(source, quality: wanted)
+          // 保存的线路全部失败后，再用目录里的现行线路试一轮。
+          if renewals > 0, TVDirectoryCatalog.isTV(source) { await loadDirectory() }
+          try Task.checkCancellation()
+          let resolved = try await Resolver.resolve(effective(source), quality: wanted)
           try Task.checkCancellation()
           // Persist the room identity, never a short-lived CDN URL.
           let saved = resolved.source
@@ -370,11 +400,18 @@ final class Playback: ObservableObject {
     }
   }
 
+  private func showBlocked(_ source: Source) {
+    guard let blocked = TVAvailability.blocked(source) else { return }
+    failed = true
+    message = blocked.detail
+    resolutionDiagnostic = .protected(blocked.detail)
+    syncPresence()
+  }
+
   /// 列表据此置灰并写明原因；nil 表示没有已知问题，不代表一定能播。
   func unavailability(_ source: Source) -> TVUnavailability? {
     guard source.isTelevision else { return nil }
-    // 与实际播放一致：旧收藏里的发布方频道会换成现行线路。
-    return TVAvailability.current(TVPublicSources.preferred(source), in: unavailable)
+    return TVAvailability.current(effective(source), in: unavailable)
   }
 
   /// 播放失败时的状态短语：官方加密这类固定限制不叫「连接失败」。
@@ -389,9 +426,10 @@ final class Playback: ObservableObject {
   }
 
   private func setUnavailable(_ source: Source, _ reason: TVUnavailability?, fromProbe: Bool) {
-    if reason == nil && unavailable[source.id] == nil { return }
-    unavailable[source.id] = reason.map {
-      TVAvailability.Record(reason: $0, lines: source.lines, date: Date(), fromProbe: fromProbe)
+    let id = TVDirectoryCatalog.identity(source)
+    if reason == nil && unavailable[id] == nil { return }
+    unavailable[id] = reason.map {
+      TVAvailability.Record(reason: $0, lines: effective(source).lines, date: Date(), fromProbe: fromProbe)
     }
     TVAvailability.save(unavailable, store: defaults)
   }
@@ -403,7 +441,7 @@ final class Playback: ObservableObject {
       if ProcessInfo.processInfo.arguments.contains("-uiTest") { return }
     #endif
     let now = Date()
-    let due = Array(sources.map(TVPublicSources.preferred).filter {
+    let due = Array(sources.map(effective).filter {
       TVDirectoryCatalog.isTV($0) && TVAvailability.blocked($0) == nil
         && now.timeIntervalSince(probedAt[$0.id] ?? .distantPast) > 1800
     }.prefix(40))
@@ -430,7 +468,7 @@ final class Playback: ObservableObject {
         }
         if let reason = TVAvailability.probeReason(results) {
           if unavailability(source) == nil { setUnavailable(source, reason, fromProbe: true) }
-        } else if unavailable[source.id]?.fromProbe == true, results.last?.isPositive == true {
+        } else if unavailable[TVDirectoryCatalog.identity(source)]?.fromProbe == true, results.last?.isPositive == true {
           setUnavailable(source, nil, fromProbe: true)
         }
         enqueue()

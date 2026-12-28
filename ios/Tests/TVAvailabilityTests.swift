@@ -12,7 +12,7 @@ struct TVAvailabilityTests {
     let url = URL(string: "https://example.invalid/a.m3u8")!
     let source = Source(title: "测试台", id: "iptv:Fixture.cn", lines: [url], country: "CN")
     func record(_ result: PlaybackDiagnosis, age: TimeInterval = 0) -> [String: TVAvailability.Record] {
-      [source.id: .init(reason: TVAvailability.reason(for: result)!, lines: source.lines,
+      [TVDirectoryCatalog.identity(source): .init(reason: TVAvailability.reason(for: result)!, lines: source.lines,
         date: now.addingTimeInterval(-age), fromProbe: false)]
     }
 

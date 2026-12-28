@@ -36,6 +36,8 @@ export class PlaybackSupervisor {
   private source = "";
   private generation = 0;
   private attempt = 0;
+  private hasPlayed = false;
+  private lastPhase: PlaybackViewState["phase"] = "idle";
   private lineCursor = 0;
   private requestedQualityValue = 0;
   private connecting = false;
@@ -249,7 +251,9 @@ export class PlaybackSupervisor {
         : SOURCE_QUALITY_BITRATE_KBPS;
     // Huya live FLV renews connections inside one continuous media timeline.
     // Keep renewable HLS out of the default path until native long-play validation.
-    this.emit("resolving", "正在取得直播信号", `${platformLabel} · H.264 · 最高可用画质`);
+    // IPTV 逐条试线路时保留同一条提示，直到出画面或全部失败，避免反复闪动。
+    const keepNotice = this.source.startsWith("iptv:") && this.lastPhase === "recovering";
+    if (!keepNotice) this.emit("resolving", "正在取得直播信号", `${platformLabel} · H.264 · 最高可用画质`);
 
     try {
       const stream = await resolveLiveStream(this.source, this.lineCursor, bitrate);
@@ -278,7 +282,7 @@ export class PlaybackSupervisor {
         return;
       }
 
-      this.emit(
+      if (!keepNotice) this.emit(
         "connecting",
         stream.isReplay ? "正在载入回放" : "正在建立播放",
         stream.title ||
@@ -383,6 +387,7 @@ export class PlaybackSupervisor {
       return;
     }
     this.connecting = false;
+    this.hasPlayed = true;
     this.lastMediaTime = this.video.currentTime;
     this.lastAdvanceAt = Date.now();
     this.lastFrameAdvanceAt = Date.now();
@@ -614,6 +619,8 @@ export class PlaybackSupervisor {
       return;
     }
 
+    const lineCount = this.currentStream?.lineCount ?? 0;
+    const startingUp = this.source.startsWith("iptv:") && !this.hasPlayed;
     const now = Date.now();
     const decision = decideRecoveryLine(
       {
@@ -621,7 +628,8 @@ export class PlaybackSupervisor {
         lastFailureAt: this.lastFailureAt,
       },
       now,
-      this.currentStream?.lineCount ?? 0,
+      lineCount,
+      startingUp,
     );
     this.failuresOnCurrentLine = decision.failuresOnCurrentLine;
     this.lastFailureAt = decision.lastFailureAt;
@@ -636,9 +644,14 @@ export class PlaybackSupervisor {
       this.lastRecoveryAction = "刷新当前线路";
     }
     this.attempt += 1;
-    const delay = RECONNECT_DELAYS_MS[Math.min(this.attempt - 1, RECONNECT_DELAYS_MS.length - 1)];
+    const untriedLine = startingUp && decision.switchLine && this.attempt < lineCount;
+    const delay = untriedLine ? 0 : RECONNECT_DELAYS_MS[Math.min(this.attempt - 1, RECONNECT_DELAYS_MS.length - 1)];
     const generation = this.generation;
-    this.emit(
+    if (startingUp) {
+      this.emit("recovering", "正在建立播放", decision.switchLine
+        ? `线路 ${(this.currentStream?.lineIndex ?? 0) + 1} 无法连接 · 正在尝试线路 ${this.lineCursor % lineCount + 1}`
+        : `${this.lastRecoveryReason} · 正在重试`);
+    } else this.emit(
       "recovering",
       "连接波动，正在自动恢复",
       delay === 0
@@ -842,6 +855,7 @@ export class PlaybackSupervisor {
   }
 
   private resetRecoveryHistory(): void {
+    this.hasPlayed = false;
     this.failuresOnCurrentLine = 0;
     this.lastFailureAt = 0;
     this.reconnectCount = 0;
@@ -936,6 +950,7 @@ export class PlaybackSupervisor {
     detail: string,
     mutedByPolicy = false,
   ): void {
+    this.lastPhase = phase;
     this.onState({ phase, headline, detail, mutedByPolicy });
   }
 }

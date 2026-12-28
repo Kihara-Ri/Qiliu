@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TVDirectoryLoading: ViewModifier {
+  @EnvironmentObject private var model: Playback
   @Binding var channels: [Source]
   @Binding var error: String
   let attempt: Int
@@ -13,6 +14,7 @@ struct TVDirectoryLoading: ViewModifier {
         let data = try await TVDirectoryLoader.shared.load()
         guard !Task.isCancelled else { return }
         channels = data
+        model.adoptDirectory(data)
         #if DEBUG
           if ProcessInfo.processInfo.arguments.contains("-tvNavigationFixture") ||
             ProcessInfo.processInfo.arguments.contains("-tvDiagnosticsFixture") { return }

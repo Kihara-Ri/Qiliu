@@ -15,12 +15,24 @@ struct TVSearchSection: View {
   @State private var attempt = 0
   @State private var showAll = false
 
+  private struct Inputs: Equatable {
+    let query: String
+    let channels, custom, recent, favorites: [Source]
+    let preferred: [String]
+  }
+  @State private var memo = Memo<Inputs, [Source]>()
   private var tv: [Source] {
+    let preferred = TVQuickRegions.current(quickSetting)
+    return memo(Inputs(query: query, channels: channels, custom: custom, recent: recent, favorites: model.favorites, preferred: preferred)) {
+      search(preferred)
+    }
+  }
+  private func search(_ preferred: [String]) -> [Source] {
     let favorites = model.favorites.filter(TVDirectoryCatalog.isTV)
     let all = TVDirectoryCatalog.unique(custom + TVDirectoryCatalog.all(channels, favorites: favorites, recent: recent))
     return TVDirectoryCatalog.nativeSearch(query, sources: all,
       favoriteIDs: Set(favorites.map(TVDirectoryCatalog.identity)),
-      recent: recent.map(TVDirectoryCatalog.identity), preferred: TVQuickRegions.current(quickSetting))
+      recent: recent.map(TVDirectoryCatalog.identity), preferred: preferred)
   }
 
   var body: some View {

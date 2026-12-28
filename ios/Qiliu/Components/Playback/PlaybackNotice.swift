@@ -1,5 +1,17 @@
 import SwiftUI
 
+/// 连接期间盖住画面区，画面准备好后淡出，不让画面先在提示底下闪出来。
+struct PlaybackCover: ViewModifier {
+  @Environment(\.accessibilityReduceMotion) private var reduced
+
+  func body(content: Content) -> some View {
+    content
+      .background(Color.black.ignoresSafeArea().allowsHitTesting(false))
+      .transition(.asymmetric(insertion: .identity,
+        removal: .opacity.animation(reduced ? nil : .easeInOut(duration: 0.35))))
+  }
+}
+
 /// 画面中央的连接中 / 连接失败提示。compact 用于竖屏 16:9 画面区。
 struct PlaybackNotice: View {
   @EnvironmentObject var model: Playback
@@ -9,7 +21,7 @@ struct PlaybackNotice: View {
   /// 失败时「看别的」；为空则不显示（竖屏下方已经是选台列表）。
   var onBrowse: (() -> Void)? = nil
 
-  private var blocked: Bool { model.current.flatMap(TVAvailability.blocked) != nil }
+  private var blocked: Bool { model.failed && model.current.flatMap(TVAvailability.blocked) != nil }
 
   var body: some View {
     ZStack {
