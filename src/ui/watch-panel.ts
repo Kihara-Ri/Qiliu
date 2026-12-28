@@ -1,9 +1,8 @@
 import { animatePanelDetails } from "../panel-motion";
 import { element, isPrimaryShortcut } from "./dom";
 
-type ListName = "home" | "favorites";
-/** Where a caller wants to land: the saved rooms or the channel grid of the home page, or the full list. */
-type Destination = "home" | "iptv" | "favorites";
+/** The home page, the full saved list, or the whole channel directory. */
+type ListName = "home" | "favorites" | "iptv";
 
 const PIN_STORAGE_KEY = "qiliu.panel-pinned.v1";
 
@@ -15,6 +14,7 @@ interface PanelActions {
   showChannels(): void;
   refreshFavorites(): void;
   togglePause(): void;
+  chooseRegion(region: string): void;
 }
 
 export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList, actions: PanelActions) {
@@ -31,6 +31,9 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
   const favoritesView = element<HTMLElement>("panel-view-favorites");
   const allFavorites = element<HTMLButtonElement>("favorites-all");
   const back = element<HTMLButtonElement>("favorites-back");
+  const directoryView = element<HTMLElement>("panel-view-iptv");
+  const allChannels = element<HTMLButtonElement>("tv-all");
+  const directoryBack = element<HTMLButtonElement>("iptv-back");
   const expand = element<HTMLButtonElement>("panel-expand");
   const miniBar = element<HTMLElement>("mini-bar");
   const miniTitle = element<HTMLElement>("mini-title");
@@ -70,6 +73,20 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
   back.addEventListener("click", () => {
     showList("home");
     allFavorites.focus({ preventScroll: true });
+  });
+  /** "" lists every region. */
+  function showRegion(region: string): void {
+    actions.chooseRegion(region);
+    showList("iptv");
+    directoryBack.focus({ preventScroll: true });
+  }
+  allChannels.addEventListener("click", () => showRegion(""));
+  for (const tag of settingsPanel.querySelectorAll<HTMLButtonElement>("[data-region]")) {
+    tag.addEventListener("click", () => showRegion(tag.dataset.region!));
+  }
+  directoryBack.addEventListener("click", () => {
+    showList("home");
+    allChannels.focus({ preventScroll: true });
   });
   expand.addEventListener("click", () => setExpanded(!expanded));
   element("mini-restore").addEventListener("click", () => setExpanded(false));
@@ -179,23 +196,20 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
     settingsPanel.dataset.list = list;
     home.inert = list !== "home";
     favoritesView.inert = list !== "favorites";
+    directoryView.inert = list !== "iptv";
     if (open) loadActiveList();
   }
 
   function loadActiveList(): void {
-    if (activeList === "home") actions.showChannels();
+    if (activeList !== "favorites") actions.showChannels();
     actions.refreshFavorites();
   }
 
-  function openList(destination: Destination): void {
+  function openList(list: ListName): void {
     actions.clearSearch();
     if (preferencesOpen) setPreferencesOpen(false);
     setSettingsOpen(true);
-    showList(destination === "favorites" ? "favorites" : "home");
-    if (destination !== "favorites") {
-      // The channel grid starts below the saved rooms.
-      home.scrollTop = destination === "iptv" ? element("tv-head").offsetTop : 0;
-    }
+    showList(list);
   }
 
   return {
@@ -211,7 +225,7 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
     back(): void {
       if (preferencesOpen) setPreferencesOpen(false);
       else if (watchLayer.classList.contains("is-searching")) actions.clearSearch();
-      else if (activeList === "favorites") showList("home");
+      else if (activeList !== "home") showList("home");
       else if (expanded) setExpanded(false);
       else setSettingsOpen(false);
     },

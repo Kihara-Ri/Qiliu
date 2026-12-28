@@ -305,34 +305,37 @@ async function check(browser, width, height, options = {}) {
 
     // The channel list grows while scrolling and stays put after choosing.
     await page.click("#favorites-back");
+    await page.waitForSelector("#tv-common .source-row, #tv-common .list-empty");
+    assert.equal(await page.isVisible("#iptv-country"), false, "filters stay off the home page");
+    await shot("home");
+    await page.click("#tv-all");
     await page.waitForSelector("#iptv-list .source-row");
     await settle(300);
     const columns = await page.locator("#iptv-list").evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length);
     assert.equal(columns, 4);
     await reachable(page, "channels");
     const firstBatch = await page.locator("#iptv-list .source-row").count();
-    await page.evaluate(() => { const list = document.getElementById("panel-view-home"); list.scrollTop = list.scrollHeight; });
+    await page.evaluate(() => { const list = document.getElementById("panel-view-iptv"); list.scrollTop = list.scrollHeight; });
     await page.waitForFunction(n => document.querySelectorAll("#iptv-list .source-row").length > n, firstBatch);
     await page.locator('#iptv-list [data-source-id="iptv:Ch30.jp"] .row-play').scrollIntoViewIfNeeded();
-    const top = await page.evaluate(() => document.getElementById("panel-view-home").scrollTop);
+    const top = await page.evaluate(() => document.getElementById("panel-view-iptv").scrollTop);
     assert(top > 300);
     await page.locator('#iptv-list [data-source-id="iptv:Ch30.jp"]').hover();
     await page.click('#iptv-list [data-source-id="iptv:Ch30.jp"] .row-save');
-    assert.deepEqual(await page.$$eval("#tv-saved-list .source-row", rows => rows.map(row => row.dataset.sourceId)), ["iptv:Ch30.jp"]);
+    assert.equal(await page.locator('#tv-common [data-source-id="iptv:Ch30.jp"]').count(), 1);
     // Saving inserts a row above the grid; bring the tile back into view.
     await page.locator('#iptv-list [data-source-id="iptv:Ch30.jp"] .row-play').scrollIntoViewIfNeeded();
     await page.click('#iptv-list [data-source-id="iptv:Ch30.jp"] .row-play');
     await page.waitForFunction(() => window.requests.at(-1)?.source === "iptv://channel/Ch30.jp");
     await settle();
     await reopen();
-    const kept = await page.evaluate(() => document.getElementById("panel-view-home").scrollTop);
+    const kept = await page.evaluate(() => document.getElementById("panel-view-iptv").scrollTop);
     assert(Math.abs(kept - top) < 180, `list position kept: ${top} -> ${kept}`);
     await shot("channels");
+    await page.click("#iptv-back");
     await page.click('[data-region="JP"]');
+    assert.equal(await page.getAttribute("#settings-panel", "data-list"), "iptv");
     assert.match(await page.textContent("#iptv-summary"), /^100 个频道/);
-    assert.equal(await page.getAttribute('[data-region="JP"]', "aria-pressed"), "true");
-    await page.click('[data-region="JP"]');
-    assert.match(await page.textContent("#iptv-summary"), /^200 个频道/);
     await page.click("#iptv-country");
     await page.click('#iptv-country-options [data-value="FR"]');
     assert.match(await page.textContent("#iptv-summary"), /^100 个频道/);
@@ -351,6 +354,13 @@ async function check(browser, width, height, options = {}) {
     await reopen();
     await page.fill("#panel-search", "");
     await page.waitForSelector('#iptv-list [data-source-id="iptv:Ch0.jp"].is-seen', { state: "attached" });
+
+    // Escape leaves the channel directory for the home page first.
+    assert.equal(await page.getAttribute("#settings-panel", "data-list"), "iptv");
+    await page.focus("#panel-search");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.getAttribute("#settings-panel", "data-list"), "home");
+    assert.equal(await has("settings-open"), true);
 
     // Expanding shrinks the picture into the bar above the page; the bar brings it back.
     if (!small) {
@@ -380,6 +390,14 @@ async function check(browser, width, height, options = {}) {
     const hudVisible = () => page.evaluate(() => getComputedStyle(document.getElementById("hud")).visibility === "visible");
     assert.equal(await hudVisible(), true, "HUD is visible after starting playback");
     await reachable(page, "hud playing");
+    if (!touch) {
+      await page.mouse.move(width / 2, height / 2);
+      await settle(300);
+      assert.equal(await page.locator("#control-bar").evaluate(node => getComputedStyle(node).opacity), "0.25", "the bar rests faint");
+      await page.hover("#control-bar");
+      await settle(300);
+      assert.equal(await page.locator("#control-bar").evaluate(node => getComputedStyle(node).opacity), "1");
+    }
     await shot("hud");
 
     // Volume toggle and slider (hidden on narrow containers <= 480px).
@@ -515,7 +533,7 @@ async function check(browser, width, height, options = {}) {
     await page.waitForFunction(() => window.requests[0]?.source === "iptv://channel/Ch0.jp");
     assert.deepEqual((await page.$$eval("#favorites-list .source-row", rows => rows.map(row => row.dataset.sourceId))),
       ["iptv:Ch30.jp", "bilibili:7070", "bilibili:5050", "huya:1"]);
-    assert.deepEqual(await page.$$eval("#tv-saved-list .source-row", rows => rows.map(row => row.dataset.sourceId)), ["iptv:Ch30.jp"]);
+    assert.equal(await page.locator("#tv-common .source-row").first().getAttribute("data-source-id"), "iptv:Ch30.jp");
     assert.equal(await page.getAttribute("#app", "data-palette"), "ice");
     await page.keyboard.press("m");
     assert.equal(await page.locator("#live-video").evaluate(v => v.muted), true);

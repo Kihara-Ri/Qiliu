@@ -66,6 +66,7 @@ const panel = setupWatchPanel(app, coarsePointer, {
   clearSearch: sources.clearSearch,
   focusLobbySearch: sources.focusLobbySearch,
   showChannels: sources.showChannels,
+  chooseRegion: sources.chooseRegion,
   refreshFavorites: sources.refreshFavorites,
   togglePause: () => { void supervisor.togglePause(); },
 });

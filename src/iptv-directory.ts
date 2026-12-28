@@ -22,7 +22,8 @@ export class IptvDirectory {
   private readonly country: StreamSelect;
   private readonly language: StreamSelect;
   private readonly category: StreamSelect;
-  private readonly regions = [...document.querySelectorAll<HTMLButtonElement>("[data-region]")];
+  /** A region chosen before the catalog arrived. */
+  private wantedRegion: string | null = null;
   private readonly summary = control("iptv-summary");
   private readonly status = control("iptv-status");
   private readonly list = control("iptv-list");
@@ -41,12 +42,6 @@ export class IptvDirectory {
     for (const select of [this.country, this.language, this.category]) {
       select.addEventListener("change", () => this.render());
     }
-    for (const tag of this.regions) {
-      tag.addEventListener("click", () => {
-        this.country.value = this.country.value === tag.dataset.region ? "" : tag.dataset.region!;
-        this.render();
-      });
-    }
     // The next batch is added just before the reader reaches the end of the list.
     this.more = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) this.append();
@@ -61,6 +56,30 @@ export class IptvDirectory {
 
   search(query: string): SourceItem[] {
     return this.catalog ? filterChannels(this.catalog.channels, { query }).map(channelItem) : [];
+  }
+
+  /** Narrows the list to one region, or to none, with the other filters cleared. */
+  choose(region: string): void {
+    this.wantedRegion = region;
+    if (this.catalog) this.applyRegion();
+    else this.show();
+  }
+
+  /** The listed channels among these catalog ids, in the order asked for. */
+  find(ids: readonly string[]): SourceItem[] {
+    const channels = this.catalog?.channels ?? [];
+    return ids.flatMap(id => {
+      const channel = channels.find(other => `iptv:${other.id}` === id);
+      return channel ? [channelItem(channel)] : [];
+    });
+  }
+
+  private applyRegion(): void {
+    if (this.wantedRegion === null) return;
+    this.language.value = this.category.value = "";
+    this.country.value = this.wantedRegion;
+    this.wantedRegion = null;
+    this.render();
   }
 
   private async load(refresh: boolean): Promise<void> {
@@ -78,6 +97,7 @@ export class IptvDirectory {
       this.fillFilter(this.category, "全部分类", this.catalog.channels.flatMap(c => c.categories), categories);
       this.status.textContent = this.catalog.warning || "";
       this.render();
+      this.applyRegion();
     } catch (error) {
       this.failure = String(error);
       this.status.textContent = this.failure;
@@ -104,13 +124,11 @@ export class IptvDirectory {
 
   private render(): void {
     if (!this.catalog) return;
-    for (const tag of this.regions) tag.setAttribute("aria-pressed", String(tag.dataset.region === this.country.value));
     this.matches = filterChannels(this.catalog.channels, {
       country: this.country.value, language: this.language.value, category: this.category.value,
     });
     this.page = 0;
-    // A new filter starts at the top of the grid, not at the top of the page above it.
-    this.root.scrollTop = Math.min(this.root.scrollTop, control("tv-head").offsetTop);
+    this.root.scrollTop = 0;
     const updated = new Date(this.catalog.fetchedAt).toLocaleDateString();
     this.summary.textContent = `${this.matches.length} 个频道，目录更新于 ${updated}${this.catalog.stale ? "（已过期）" : ""}`;
     this.list.replaceChildren();

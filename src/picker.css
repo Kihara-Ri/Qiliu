@@ -6,12 +6,12 @@
 .section-head > button:hover, .list-back:hover { color: var(--ink) }
 .settings-panel .section-head .bi, .settings-panel .list-back .bi { font-size: 11px }
 .list-back { min-height: 40px; margin: 0 4px }
-.region-tags { display: flex; gap: 6px }
+.region-tags { display: flex; flex: 1; gap: 6px }
 .settings-panel .region-tags button {
   min-width: 40px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--fill);
   font: 600 12px/1 ui-monospace, monospace;
 }
-.settings-panel .region-tags button[aria-pressed="true"] { background: var(--fill-strong); box-shadow: inset 0 0 0 1.5px var(--ink) }
+.settings-panel .region-tags button:hover { background: var(--fill-strong) }
 
 .favorite-strip { display: flex; gap: 4px; padding: 4px 4px 8px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain }
 .strip-empty { flex: 1; padding: 8px 4px }
@@ -41,6 +41,7 @@
 .favorite-strip .row-name { font-size: 11px }
 
 .channel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px }
+#panel-view-iptv .iptv-filters { padding-top: 0 }
 .panel-expanded .channel-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) }
 .channel-grid > .list-empty { grid-column: 1 / -1 }
 .channel-grid .row-play { width: 100%; min-height: 98px; padding: 8px 2px; justify-content: flex-start }
@@ -97,3 +98,9 @@ html[data-platform="windows"] .app-shell { --mini-left: 16px }
 @media (prefers-reduced-motion: reduce) {
   .settings-panel, .mini-bar, #live-video, .live-video { transition: none }
 }
+
+/* The control bar sits on the picture, so it rests as faintly as the two buttons above it
+   (the same two settings) and turns solid only under the pointer or keyboard focus. */
+.hud .control-bar { opacity: var(--control-idle-opacity, 0.25); box-shadow: none; transition: opacity 200ms ease }
+.hud .control-bar:is(:hover, :focus-within, :has([aria-expanded="true"])) { opacity: var(--control-active-opacity, 1) }
+@media (hover: none) { .hud .control-bar { opacity: var(--control-active-opacity, 1) } }

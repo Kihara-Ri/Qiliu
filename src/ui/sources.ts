@@ -27,6 +27,8 @@ import {
 const SEARCH_LIMIT = 60;
 const LOBBY_LIMIT = 4;
 const NOTICE_MS = 5_000;
+const RECENT_LIMIT = 6;
+const USUAL_CHANNELS = ["iptv:CCTV1.cn", "iptv:CCTV13.cn"];
 const ANCHOR_SEARCH_DEBOUNCE_MS = 320;
 
 interface AnchorSearchHit {
@@ -63,8 +65,7 @@ export function setupSources(actions: SourceActions) {
   const lobbyList = element<HTMLElement>("lobby-list");
   const favoritesList = element<HTMLElement>("favorites-list");
   const strip = element<HTMLElement>("favorite-strip");
-  const tvSaved = element<HTMLElement>("tv-saved");
-  const tvSavedList = element<HTMLElement>("tv-saved-list");
+  const commonList = element<HTMLElement>("tv-common");
   const currentSave = element<HTMLButtonElement>("current-save");
   const hud = element<HTMLElement>("hud");
   const notice = element<HTMLElement>("panel-notice");
@@ -73,7 +74,7 @@ export function setupSources(actions: SourceActions) {
   const favoriteRows = new Map<string, { key: string; row: HTMLElement }>();
   // The strip and the grid show the same rooms as the full list, so they need nodes of their own.
   const stripRows = new Map<string, { key: string; row: HTMLElement }>();
-  const savedTiles = new Map<string, { key: string; row: HTMLElement }>();
+  const commonTiles = new Map<string, { key: string; row: HTMLElement }>();
   let seenChannels = readSeenChannels(window.localStorage);
   let library = readSourceLibrary(window.localStorage);
   let currentSource: NormalizedSource | null = null;
@@ -107,9 +108,10 @@ export function setupSources(actions: SourceActions) {
     if (strip.scrollLeft !== before) event.preventDefault();
   }, { passive: false });
 
-  const directory = new IptvDirectory(element("panel-view-home"), {
+  const directory = new IptvDirectory(element("panel-view-iptv"), {
     row: sourceRow,
     changed: () => {
+      renderCommon();
       if (search.value.trim()) renderSearch();
       if (!currentSource) renderLobby();
     },
@@ -179,8 +181,9 @@ export function setupSources(actions: SourceActions) {
   /** Records that the current channel has put a picture on screen. */
   function notePicture(video: HTMLVideoElement): void {
     const id = currentSource?.id;
-    if (!id?.startsWith("iptv:") || !video.videoWidth || seenChannels.has(id)) return;
+    if (!id?.startsWith("iptv:") || !video.videoWidth || Array.from(seenChannels)[seenChannels.size - 1] === id) return;
     seenChannels = rememberSeenChannel(window.localStorage, seenChannels, id);
+    renderCommon();
     refreshRows();
   }
 
@@ -228,7 +231,7 @@ export function setupSources(actions: SourceActions) {
         ];
     replaceNodes(favoritesList, nodes);
     renderStrip();
-    renderSavedChannels();
+    renderCommon();
     refreshRows();
     if (!currentSource) renderLobby();
   }
@@ -244,11 +247,26 @@ export function setupSources(actions: SourceActions) {
     replaceNodes(strip, rows.length ? rows : [empty]);
   }
 
-  function renderSavedChannels(): void {
-    const rows = library.favorites.filter(favorite => favorite.platform === "iptv")
-      .map(favorite => cachedRow(savedTiles, favorite));
-    tvSaved.hidden = !rows.length;
-    replaceNodes(tvSavedList, rows);
+  /** Saved channels, then the ones watched lately, then the usual defaults; same order as the phone. */
+  function renderCommon(): void {
+    const saved = library.favorites.filter(favorite => favorite.platform === "iptv").map(favoriteItem);
+    const listed = new Set(saved.map(item => item.id));
+    const unlisted = (item: SourceItem) => !listed.has(item.id) && Boolean(listed.add(item.id));
+    const recent = directory.find([...seenChannels].reverse()).filter(unlisted).slice(0, RECENT_LIMIT);
+    const usual = directory.find(USUAL_CHANNELS).filter(unlisted);
+    const rows = [...saved, ...recent, ...usual].map(item => {
+      const key = JSON.stringify(item);
+      let cached = commonTiles.get(item.id);
+      if (cached?.key !== key) {
+        cached = { key, row: sourceRow(item) };
+        commonTiles.set(item.id, cached);
+      }
+      return cached.row;
+    });
+    const empty = commonList.querySelector<HTMLElement>(".list-empty") ?? message(directory.notice || "看过或收藏的频道会出现在这里。");
+    empty.textContent = directory.notice || "看过或收藏的频道会出现在这里。";
+    empty.classList.add("list-empty");
+    replaceNodes(commonList, rows.length ? rows : [empty]);
   }
 
   function cachedRow(cache: Map<string, { key: string; row: HTMLElement }>, favorite: FavoriteSource): HTMLElement {
@@ -647,6 +665,7 @@ export function setupSources(actions: SourceActions) {
     get current() { return currentSource; },
     get hasFavorites() { return library.favorites.length > 0; },
     showChannels: () => directory.show(),
+    chooseRegion: (region: string) => directory.choose(region),
     refreshFavorites: refreshVisibleFavorites,
     dispose() {
       document.removeEventListener("visibilitychange", refreshVisibleFavorites);
