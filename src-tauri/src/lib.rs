@@ -9,6 +9,8 @@ mod douyu;
 mod douyin;
 mod douyin_sign;
 mod live_source;
+#[cfg(target_os = "macos")]
+mod macos_menu;
 mod iptv;
 mod iptv_transport;
 mod huya_wup;
@@ -171,7 +173,7 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
     #[cfg(target_os = "macos")]
-    let builder = builder.enable_macos_default_menu(false);
+    let builder = builder.menu(macos_menu::build);
 
     builder
         .register_uri_scheme_protocol("qiliu-patch", patch_hub::handle_protocol_request)
