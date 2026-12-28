@@ -16,6 +16,8 @@ export interface RowState {
   status: string;
   group: RowGroup;
   saved: boolean;
+  /** A television channel that has shown a picture on this device. */
+  seen?: boolean;
 }
 
 export interface RowActions {
@@ -92,7 +94,8 @@ export function updateSourceRow(row: HTMLElement, state: RowState): void {
   if (state.current) play.setAttribute("aria-current", "true");
   else play.removeAttribute("aria-current");
   setText(row.querySelector(".row-status")!, state.status);
-  setText(row.querySelector(".row-live")!, row.classList.contains("is-live") ? "已开播" : "");
+  row.classList.toggle("is-seen", Boolean(state.seen));
+  setText(row.querySelector(".row-live")!, row.classList.contains("is-live") ? "已开播" : state.seen ? "曾放出画面" : "");
   renderSaveButton(row.querySelector<HTMLButtonElement>(".row-save")!, state.saved, row.dataset.sourceName!);
 }
 

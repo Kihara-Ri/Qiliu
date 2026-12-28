@@ -1,6 +1,7 @@
 import "./styles.css";
 import "./iptv.css";
 import "./watch-panel.css";
+import "./picker.css";
 import "./hud.css";
 import { disposeAppUpdates, initAppUpdates } from "./app-updates";
 import { setupFloatingControls } from "./floating-controls";
@@ -47,6 +48,7 @@ const account = setupBilibiliAccount({
 
 const supervisor = new PlaybackSupervisor(video, state => {
   view.renderPlaybackState(state, sources.current);
+  if (state.phase === "playing") sources.notePicture(video);
   sources.renderFavorites();
 }, stats => {
   view.renderPlaybackStats(stats, sources.current);
@@ -56,6 +58,8 @@ const supervisor = new PlaybackSupervisor(video, state => {
 });
 
 const volume = setupVolume(app, video, supervisor, () => controls.wake());
+// "playing" can arrive before the first frame has a size.
+video.addEventListener("resize", () => sources.notePicture(video));
 const panel = setupWatchPanel(app, coarsePointer, {
   hasSource: () => Boolean(sources.current),
   closeSelectors: view.closeSelectors,
@@ -63,6 +67,7 @@ const panel = setupWatchPanel(app, coarsePointer, {
   focusLobbySearch: sources.focusLobbySearch,
   showChannels: sources.showChannels,
   refreshFavorites: sources.refreshFavorites,
+  togglePause: () => { void supervisor.togglePause(); },
 });
 setupWindowControls(app, coarsePointer, {
   get open() { return panel.open; },

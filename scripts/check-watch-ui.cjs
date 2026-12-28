@@ -93,6 +93,10 @@ function mockDesktop() {
     if (mockState.has(this)) return;
     origLoad.call(this);
   };
+  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", {
+    configurable: true,
+    get() { return mockState.has(this) ? 1280 : 0; },
+  });
   window.__TAURI_INTERNALS__ = {
     metadata: { currentWindow: { label: "main" } },
     transformCallback: () => 1,
@@ -251,6 +255,13 @@ async function check(browser, width, height, options = {}) {
     const order = ["Bilibili 7070", "Bilibili 5050", "虎牙 1"];
     assert.deepEqual(await names("#favorites-list"), order);
     assert.deepEqual(await page.locator("#favorites-list .list-heading").allTextContents(), ["现在能看", "未开播"]);
+    await shot("favorites-strip");
+
+    // The line of faces follows the same order: live first, then offline.
+    assert.deepEqual(await names("#favorite-strip"), order);
+    await reachable(page, "home");
+    await page.click("#favorites-all");
+    await settle(300);
     await shot("favorites");
 
     // Removing is one tap and can be undone in place.
@@ -260,6 +271,13 @@ async function check(browser, width, height, options = {}) {
     await shot("undo");
     await page.click("#panel-notice-undo");
     assert.deepEqual(await names("#favorites-list"), order);
+
+    // Escape steps back to the home page before anything closes.
+    await page.keyboard.press("Escape");
+    assert.equal(await page.getAttribute("#settings-panel", "data-list"), "home");
+    assert.equal(await has("settings-open"), true);
+    await page.click("#favorites-all");
+    await settle(300);
 
     // Choosing keeps the panel on a large screen and returns to the picture on a small one.
     await page.click('#favorites-list [data-source-id="bilibili:5050"] .row-play');
@@ -286,24 +304,35 @@ async function check(browser, width, height, options = {}) {
     }
 
     // The channel list grows while scrolling and stays put after choosing.
-    await page.click("#panel-tab-iptv");
+    await page.click("#favorites-back");
     await page.waitForSelector("#iptv-list .source-row");
+    await settle(300);
+    const columns = await page.locator("#iptv-list").evaluate(node => getComputedStyle(node).gridTemplateColumns.split(" ").length);
+    assert.equal(columns, 4);
     await reachable(page, "channels");
     const firstBatch = await page.locator("#iptv-list .source-row").count();
-    await page.evaluate(() => { const list = document.getElementById("panel-view-iptv"); list.scrollTop = list.scrollHeight; });
+    await page.evaluate(() => { const list = document.getElementById("panel-view-home"); list.scrollTop = list.scrollHeight; });
     await page.waitForFunction(n => document.querySelectorAll("#iptv-list .source-row").length > n, firstBatch);
     await page.locator('#iptv-list [data-source-id="iptv:Ch30.jp"] .row-play').scrollIntoViewIfNeeded();
-    const top = await page.evaluate(() => document.getElementById("panel-view-iptv").scrollTop);
+    const top = await page.evaluate(() => document.getElementById("panel-view-home").scrollTop);
     assert(top > 300);
+    await page.locator('#iptv-list [data-source-id="iptv:Ch30.jp"]').hover();
     await page.click('#iptv-list [data-source-id="iptv:Ch30.jp"] .row-save');
+    assert.deepEqual(await page.$$eval("#tv-saved-list .source-row", rows => rows.map(row => row.dataset.sourceId)), ["iptv:Ch30.jp"]);
+    // Saving inserts a row above the grid; bring the tile back into view.
+    await page.locator('#iptv-list [data-source-id="iptv:Ch30.jp"] .row-play').scrollIntoViewIfNeeded();
     await page.click('#iptv-list [data-source-id="iptv:Ch30.jp"] .row-play');
     await page.waitForFunction(() => window.requests.at(-1)?.source === "iptv://channel/Ch30.jp");
     await settle();
     await reopen();
-    const kept = await page.evaluate(() => document.getElementById("panel-view-iptv").scrollTop);
-    assert(Math.abs(kept - top) < 60, `list position kept: ${top} -> ${kept}`);
-    assert.equal(await page.getAttribute("#panel-tab-iptv", "aria-selected"), "true");
+    const kept = await page.evaluate(() => document.getElementById("panel-view-home").scrollTop);
+    assert(Math.abs(kept - top) < 180, `list position kept: ${top} -> ${kept}`);
     await shot("channels");
+    await page.click('[data-region="JP"]');
+    assert.match(await page.textContent("#iptv-summary"), /^100 个频道/);
+    assert.equal(await page.getAttribute('[data-region="JP"]', "aria-pressed"), "true");
+    await page.click('[data-region="JP"]');
+    assert.match(await page.textContent("#iptv-summary"), /^200 个频道/);
     await page.click("#iptv-country");
     await page.click('#iptv-country-options [data-value="FR"]');
     assert.match(await page.textContent("#iptv-summary"), /^100 个频道/);
@@ -318,6 +347,33 @@ async function check(browser, width, height, options = {}) {
     await page.press("#panel-search", "Enter");
     await page.waitForFunction(() => document.getElementById("app").dataset.phase === "playing");
     await settle();
+    // A channel that put a picture on screen gets its dot.
+    await reopen();
+    await page.fill("#panel-search", "");
+    await page.waitForSelector('#iptv-list [data-source-id="iptv:Ch0.jp"].is-seen', { state: "attached" });
+
+    // Expanding shrinks the picture into the bar above the page; the bar brings it back.
+    if (!small) {
+      const size = () => page.evaluate(() => { const box = document.getElementById("live-video").getBoundingClientRect(); return [box.width, box.height]; });
+      const full = await size();
+      await motion(page, "#panel-expand", "#live-video", "width", reduced);
+      await settle();
+      assert.deepEqual(await size(), [128, 72]);
+      assert.equal(await page.textContent("#mini-title"), await page.textContent("#current-room-title"));
+      await reachable(page, "expanded");
+      await shot("expanded");
+      await page.click("#mini-play");
+      assert.equal(await page.getAttribute("#app", "data-phase"), "paused");
+      await page.click("#mini-play");
+      await page.click("#mini-restore");
+      await settle();
+      assert.deepEqual(await size(), full);
+      await page.click("#panel-expand");
+      await page.keyboard.press("Escape");
+      await settle();
+      assert.equal(await has("panel-expanded"), false, "Escape leaves the expanded page first");
+      assert.equal(await has("settings-open"), true);
+    } else assert.equal(await page.isVisible("#panel-expand"), false);
     if (await has("settings-open")) { await page.click("#list-trigger"); await settle(); }
 
     // HUD controls while playing: reachable, mute/slider, pause/resume, stats card, auto-hide & menu hold.
@@ -459,6 +515,7 @@ async function check(browser, width, height, options = {}) {
     await page.waitForFunction(() => window.requests[0]?.source === "iptv://channel/Ch0.jp");
     assert.deepEqual((await page.$$eval("#favorites-list .source-row", rows => rows.map(row => row.dataset.sourceId))),
       ["iptv:Ch30.jp", "bilibili:7070", "bilibili:5050", "huya:1"]);
+    assert.deepEqual(await page.$$eval("#tv-saved-list .source-row", rows => rows.map(row => row.dataset.sourceId)), ["iptv:Ch30.jp"]);
     assert.equal(await page.getAttribute("#app", "data-palette"), "ice");
     await page.keyboard.press("m");
     assert.equal(await page.locator("#live-video").evaluate(v => v.muted), true);

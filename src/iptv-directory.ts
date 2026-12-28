@@ -22,6 +22,7 @@ export class IptvDirectory {
   private readonly country: StreamSelect;
   private readonly language: StreamSelect;
   private readonly category: StreamSelect;
+  private readonly regions = [...document.querySelectorAll<HTMLButtonElement>("[data-region]")];
   private readonly summary = control("iptv-summary");
   private readonly status = control("iptv-status");
   private readonly list = control("iptv-list");
@@ -39,6 +40,12 @@ export class IptvDirectory {
     this.refresh.addEventListener("click", () => { void this.load(true); });
     for (const select of [this.country, this.language, this.category]) {
       select.addEventListener("change", () => this.render());
+    }
+    for (const tag of this.regions) {
+      tag.addEventListener("click", () => {
+        this.country.value = this.country.value === tag.dataset.region ? "" : tag.dataset.region!;
+        this.render();
+      });
     }
     // The next batch is added just before the reader reaches the end of the list.
     this.more = new IntersectionObserver(entries => {
@@ -97,11 +104,13 @@ export class IptvDirectory {
 
   private render(): void {
     if (!this.catalog) return;
+    for (const tag of this.regions) tag.setAttribute("aria-pressed", String(tag.dataset.region === this.country.value));
     this.matches = filterChannels(this.catalog.channels, {
       country: this.country.value, language: this.language.value, category: this.category.value,
     });
     this.page = 0;
-    this.root.scrollTop = 0;
+    // A new filter starts at the top of the grid, not at the top of the page above it.
+    this.root.scrollTop = Math.min(this.root.scrollTop, control("tv-head").offsetTop);
     const updated = new Date(this.catalog.fetchedAt).toLocaleDateString();
     this.summary.textContent = `${this.matches.length} 个频道，目录更新于 ${updated}${this.catalog.stale ? "（已过期）" : ""}`;
     this.list.replaceChildren();

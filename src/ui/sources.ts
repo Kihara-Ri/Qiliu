@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 import { FavoriteLiveStatus } from "../favorite-live-status";
 import { IptvDirectory } from "../iptv-directory";
+import { readSeenChannels, rememberSeenChannel } from "../seen-channels";
 import type { PlaybackPhase, PlaybackStats } from "../playback-supervisor";
 import type { SourcePreview } from "./playback-view";
 import { element, isPrimaryShortcut } from "./dom";
@@ -61,12 +62,19 @@ export function setupSources(actions: SourceActions) {
   const lobbySearchClear = element<HTMLButtonElement>("lobby-search-clear");
   const lobbyList = element<HTMLElement>("lobby-list");
   const favoritesList = element<HTMLElement>("favorites-list");
+  const strip = element<HTMLElement>("favorite-strip");
+  const tvSaved = element<HTMLElement>("tv-saved");
+  const tvSavedList = element<HTMLElement>("tv-saved-list");
   const currentSave = element<HTMLButtonElement>("current-save");
   const hud = element<HTMLElement>("hud");
   const notice = element<HTMLElement>("panel-notice");
   const noticeText = element<HTMLElement>("panel-notice-text");
   const noticeUndo = element<HTMLButtonElement>("panel-notice-undo");
   const favoriteRows = new Map<string, { key: string; row: HTMLElement }>();
+  // The strip and the grid show the same rooms as the full list, so they need nodes of their own.
+  const stripRows = new Map<string, { key: string; row: HTMLElement }>();
+  const savedTiles = new Map<string, { key: string; row: HTMLElement }>();
+  let seenChannels = readSeenChannels(window.localStorage);
   let library = readSourceLibrary(window.localStorage);
   let currentSource: NormalizedSource | null = null;
   let clipboardFailure = "";
@@ -91,7 +99,15 @@ export function setupSources(actions: SourceActions) {
   const favoriteStatusTimer = window.setInterval(refreshVisibleFavorites, 10_000);
   document.addEventListener("visibilitychange", refreshVisibleFavorites);
 
-  const directory = new IptvDirectory(element("panel-view-iptv"), {
+  // A mouse wheel only scrolls vertically; let it move the strip too.
+  strip.addEventListener("wheel", event => {
+    if (strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    const before = strip.scrollLeft;
+    strip.scrollLeft += event.deltaY;
+    if (strip.scrollLeft !== before) event.preventDefault();
+  }, { passive: false });
+
+  const directory = new IptvDirectory(element("panel-view-home"), {
     row: sourceRow,
     changed: () => {
       if (search.value.trim()) renderSearch();
@@ -156,7 +172,16 @@ export function setupSources(actions: SourceActions) {
       status: current ? actions.phaseLabel : "",
       group: groupOf(id),
       saved: isSaved(id),
+      seen: seenChannels.has(id),
     });
+  }
+
+  /** Records that the current channel has put a picture on screen. */
+  function notePicture(video: HTMLVideoElement): void {
+    const id = currentSource?.id;
+    if (!id?.startsWith("iptv:") || !video.videoWidth || seenChannels.has(id)) return;
+    seenChannels = rememberSeenChannel(window.localStorage, seenChannels, id);
+    refreshRows();
   }
 
   function groupOf(id: string): RowGroup {
@@ -202,8 +227,39 @@ export function setupSources(actions: SourceActions) {
           ...section("未开播", groups.offline),
         ];
     replaceNodes(favoritesList, nodes);
+    renderStrip();
+    renderSavedChannels();
     refreshRows();
     if (!currentSource) renderLobby();
+  }
+
+  /** Saved rooms as one line of faces: live first, then unknown, then offline. */
+  function renderStrip(): void {
+    const rooms = library.favorites.filter(favorite => favorite.platform !== "iptv");
+    const order: RowGroup[] = ["live", "unknown", "offline"];
+    const rows = order.flatMap(group => rooms.filter(favorite => groupOf(favorite.id) === group))
+      .map(favorite => cachedRow(stripRows, favorite));
+    const empty = strip.querySelector<HTMLElement>(".strip-empty") ?? message("收藏主播后，会在这里看到谁开播了。");
+    empty.classList.add("strip-empty");
+    replaceNodes(strip, rows.length ? rows : [empty]);
+  }
+
+  function renderSavedChannels(): void {
+    const rows = library.favorites.filter(favorite => favorite.platform === "iptv")
+      .map(favorite => cachedRow(savedTiles, favorite));
+    tvSaved.hidden = !rows.length;
+    replaceNodes(tvSavedList, rows);
+  }
+
+  function cachedRow(cache: Map<string, { key: string; row: HTMLElement }>, favorite: FavoriteSource): HTMLElement {
+    const item = favoriteItem(favorite);
+    const key = JSON.stringify(item);
+    let cached = cache.get(favorite.id);
+    if (cached?.key !== key) {
+      cached = { key, row: sourceRow(item) };
+      cache.set(favorite.id, cached);
+    }
+    return cached.row;
   }
 
   function emptyFavorites(): HTMLElement {
@@ -586,7 +642,7 @@ export function setupSources(actions: SourceActions) {
   }
 
   return {
-    restore, updateMetadata, renderFavorites, clearSearch, clearLobbySearch,
+    restore, updateMetadata, notePicture, renderFavorites, clearSearch, clearLobbySearch,
     focusLobbySearch() { lobbySearch.focus({ preventScroll: true }); lobbySearch.select(); },
     get current() { return currentSource; },
     get hasFavorites() { return library.favorites.length > 0; },
