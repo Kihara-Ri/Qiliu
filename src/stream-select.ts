@@ -230,8 +230,8 @@ export class StreamSelect extends EventTarget {
     let actualPlacement = this.placement;
     if (this.placement === "top") {
       if (barRect.top - menuH >= 12) {
-        // Dock flush to the top edge of the control bar so it slides straight out of the bar.
-        this.menu.style.bottom = `${Math.round(window.innerHeight - barRect.top - 1)}px`;
+        // A separate card just above the control bar, in the same style as the bar.
+        this.menu.style.bottom = `${Math.round(window.innerHeight - barRect.top + 6)}px`;
       } else {
         this.menu.style.top = `${Math.min(window.innerHeight - menuH - 12, Math.round(barRect.bottom + 4))}px`;
         actualPlacement = "bottom";

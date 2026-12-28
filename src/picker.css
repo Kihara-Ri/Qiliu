@@ -114,3 +114,22 @@ html[data-platform="windows"] .app-shell { --mini-left: 16px }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .hud .control-bar { background: rgb(18 19 21) }
 }
+
+/* The menus and the data card over the picture share the bar's look: one thin edge, rounded all round,
+   a light tint. They carry more text than the bar, so the tint is a little stronger with a slight blur. */
+.app-shell .stats-card, .hud .stream-select-menu .stream-select-body {
+  border: 1px solid rgb(255 255 255 / 20%); border-radius: 12px; box-shadow: none;
+  background: rgb(18 19 21 / 56%); text-shadow: 0 1px 3px rgb(0 0 0 / 85%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.hud .stream-select-menu, .hud .stream-select-menu.is-open { border-radius: 12px }
+.hud .stream-select-menu:not(.is-open) { clip-path: inset(100% 0 0 0 round 12px) }
+.hud .stream-select-menu.is-open { clip-path: inset(0 0 0 0 round 12px) }
+.hud .stream-select-menu .stream-select-body { padding: 4px }
+.hud .stream-select-menu .stream-select-body::before,
+.hud .stream-select-menu button::before,
+.hud .stream-select::before { display: none }
+.hud .stream-select-menu button { padding: 6px 14px; border-radius: 8px; justify-content: center }
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .app-shell .stats-card, .hud .stream-select-menu .stream-select-body { background: rgb(18 19 21); -webkit-backdrop-filter: none; backdrop-filter: none }
+}
