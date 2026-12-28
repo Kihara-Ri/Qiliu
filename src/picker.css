@@ -99,8 +99,12 @@ html[data-platform="windows"] .app-shell { --mini-left: 16px }
   .settings-panel, .mini-bar, #live-video, .live-video { transition: none }
 }
 
-/* The control bar sits on the picture, so it rests as faintly as the two buttons above it
-   (the same two settings) and turns solid only under the pointer or keyboard focus. */
-.hud .control-bar { opacity: var(--control-idle-opacity, 0.25); box-shadow: none; transition: opacity 200ms ease }
-.hud .control-bar:is(:hover, :focus-within, :has([aria-expanded="true"])) { opacity: var(--control-active-opacity, 1) }
-@media (hover: none) { .hud .control-bar { opacity: var(--control-active-opacity, 1) } }
+/* The control bar sits on the picture: only its surface lets the picture through.
+   Icons, text and the edge stay solid so the controls read clearly whenever they are shown. */
+.hud .control-bar {
+  background: rgb(18 19 21 / 52%); border-color: rgb(255 255 255 / 26%); box-shadow: 0 6px 20px rgb(0 0 0 / 35%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%); backdrop-filter: blur(16px) saturate(130%);
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .hud .control-bar { background: rgb(18 19 21); -webkit-backdrop-filter: none; backdrop-filter: none }
+}

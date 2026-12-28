@@ -390,14 +390,7 @@ async function check(browser, width, height, options = {}) {
     const hudVisible = () => page.evaluate(() => getComputedStyle(document.getElementById("hud")).visibility === "visible");
     assert.equal(await hudVisible(), true, "HUD is visible after starting playback");
     await reachable(page, "hud playing");
-    if (!touch) {
-      await page.mouse.move(width / 2, height / 2);
-      await settle(300);
-      assert.equal(await page.locator("#control-bar").evaluate(node => getComputedStyle(node).opacity), "0.25", "the bar rests faint");
-      await page.hover("#control-bar");
-      await settle(300);
-      assert.equal(await page.locator("#control-bar").evaluate(node => getComputedStyle(node).opacity), "1");
-    }
+    assert.equal(await page.locator("#control-bar").evaluate(node => getComputedStyle(node).opacity), "1", "shown controls are not dimmed");
     await shot("hud");
 
     // Volume toggle and slider (hidden on narrow containers <= 480px).
