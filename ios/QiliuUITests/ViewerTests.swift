@@ -171,17 +171,29 @@ final class ViewerTests: XCTestCase {
     XCTAssertFalse(app.buttons["关闭开播提醒"].exists)
   }
 
-  @MainActor func testCCTVFailureHasNoWebFallback() {
+  @MainActor func testUnplayableChannelsAreMarkedWithReason() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-pickerFixture"]
+    XCUIDevice.shared.orientation = .portrait
+    app.launch()
+    let cctv = app.buttons["CCTV-1 综合"].firstMatch
+    XCTAssertTrue(cctv.waitForExistence(timeout: 12))
+    XCTAssertTrue((cctv.value as? String ?? "").contains("无法播放，官方加密"))
+    app.buttons["japanCountryFilter"].tap()
+    let tokyo = app.buttons["TV Tokyo"]
+    XCTAssertTrue(tokyo.waitForExistence(timeout: 5))
+    XCTAssertTrue((tokyo.value as? String ?? "").contains("无法播放，线路已失效"))
+    XCTAssertFalse((app.buttons["Weathernews"].value as? String ?? "").contains("无法播放"))
+  }
+
+  @MainActor func testBlockedCCTVExplainsWithoutRetry() {
     let app = XCUIApplication()
     app.launchArguments = ["-uiTest", "-cctvPlaybackFailureFixture", "-tvNavigationFixture"]
     XCUIDevice.shared.orientation = .portrait
     app.launch()
-    let diagnosis = app.buttons["lineDiagnosis"]
-    XCTAssertTrue(diagnosis.waitForExistence(timeout: 12))
-    XCTAssertFalse(app.buttons["switchCCTVOfficial"].exists)
-    XCTAssertTrue(app.buttons["switchCompatibilityEngine"].exists || app.buttons["立即重试"].exists)
-    XCTAssertTrue(app.buttons["allTVCountries"].waitForExistence(timeout: 5))
-    XCTAssertFalse(app.buttons["cctvInternationalPlayer"].exists)
+    XCTAssertTrue(app.staticTexts["此频道无法播放"].waitForExistence(timeout: 12))
+    XCTAssertTrue(app.buttons["lineDiagnosis"].exists)
+    XCTAssertFalse(app.buttons["立即重试"].exists)
   }
 
   @MainActor func testTVSearchBeforeOpeningDirectory() {

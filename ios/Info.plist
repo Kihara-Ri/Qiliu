@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>QiliuTVRouteCatalogURL</key><string>$(QILIU_TV_CATALOG_URL)</string>
 <key>QiliuNotifyDefaultURL</key><string>$(QILIU_NOTIFY_URL)</string>
 <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>io.github.kiharari.Qiliu.live</string><key>CFBundleURLSchemes</key><array><string>qiliu</string></array></dict></array>
 <key>NSSupportsLiveActivities</key><true/>

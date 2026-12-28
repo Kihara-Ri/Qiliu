@@ -9,6 +9,8 @@ struct PlaybackNotice: View {
   /// 失败时「看别的」；为空则不显示（竖屏下方已经是选台列表）。
   var onBrowse: (() -> Void)? = nil
 
+  private var blocked: Bool { model.current.flatMap(TVAvailability.blocked) != nil }
+
   var body: some View {
     ZStack {
       RadialGradient(
@@ -30,7 +32,7 @@ struct PlaybackNotice: View {
           }
         }
 
-        Text(model.failed ? "连接失败" : "正在连接直播")
+        Text(blocked ? "此频道无法播放" : model.failureLabel ?? "正在连接直播")
           .font(.system(size: compact ? 16 : 20, weight: .semibold))
           .foregroundStyle(palette.ink)
 
@@ -38,23 +40,12 @@ struct PlaybackNotice: View {
           .font(.system(size: compact ? 12.5 : 13.5))
           .foregroundStyle(.secondary)
           .multilineTextAlignment(.center)
-          .lineLimit(2)
+          .lineLimit(blocked ? 3 : 2)
           .frame(maxWidth: 280)
 
-        if !model.failed, let source = model.current, model.compatibilityAvailable,
-          TVDirectoryCatalog.isTV(source), model.activeEngine == .native {
-          Button("直接试用兼容内核") { model.switchPlaybackEngine() }
-            .font(.caption.weight(.semibold)).buttonStyle(.bordered)
-            .accessibilityIdentifier("switchConnectingCompatibility")
-        }
         if model.failed, let source = model.current {
           HStack(spacing: compact ? 5 : 10) {
-            if model.compatibilityAvailable && TVDirectoryCatalog.isTV(source) {
-              Button(model.activeEngine == .compatibility ? "原生重试" : "兼容内核") { model.switchPlaybackEngine() }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(palette.onAccent)
-                .accessibilityIdentifier("switchCompatibilityEngine")
-            } else {
+            if !blocked {
               Button("立即重试") { model.play(source) }
                 .buttonStyle(.borderedProminent)
                 .foregroundStyle(palette.onAccent)

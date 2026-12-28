@@ -140,6 +140,10 @@
 }
 .is-offline .row-face { filter: grayscale(1); opacity: .55 }
 .is-offline .row-name { color: var(--muted) }
+.is-unavailable .row-face { filter: grayscale(1); opacity: .45 }
+.is-unavailable .row-name { color: var(--muted) }
+.is-unavailable .row-detail, .row-reason:empty { display: none }
+.row-reason { display: block; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap }
 .row-copy { flex: 1; min-width: 0 }
 .row-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.4 }
 .row-detail { display: flex; align-items: baseline; gap: 8px; overflow: hidden; color: var(--muted); font-size: 12px }
@@ -551,6 +555,7 @@
 .tile-grid .row-copy { width: 100%; flex: none }
 .tile-grid .row-name { font-size: 12.5px; line-height: 1.35; text-align: center }
 .tile-grid .row-detail, .tile-grid .row-status { display: none }
+.tile-grid .row-reason { font-size: 11px; text-align: center }
 .tile-grid .row-region {
   display: block; position: absolute; z-index: 1; right: -8px; bottom: -6px; padding: 0 4px; border: 2px solid var(--panel);
   border-radius: 6px; background: var(--panel-raised); color: var(--muted);

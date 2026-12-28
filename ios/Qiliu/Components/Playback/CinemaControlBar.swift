@@ -38,10 +38,6 @@ struct CinemaControlBar: View {
           systemName: "waveform.path.ecg", label: "播放数据",
           highlighted: statsOpen, action: actions.toggleStats)
       }
-      if model.compatibilityAvailable && TVDirectoryCatalog.isTV(current) {
-        ControlIconButton(systemName: "film.stack", label: model.activeEngine == .compatibility ? "切换 AVPlayer" : "切换兼容内核",
-          highlighted: model.activeEngine == .compatibility, action: { model.switchPlaybackEngine() })
-      }
       ControlIconButton(
         systemName: "stethoscope", label: "线路诊断",
         iconSize: 15, action: { model.diagnosticsOpen = true })

@@ -14,6 +14,8 @@ export interface PlaybackViewState {
   headline: string;
   detail: string;
   mutedByPolicy: boolean;
+  /** The source can never play here, so trying again is not offered. */
+  blocked?: boolean;
 }
 
 export interface PlaybackStats {

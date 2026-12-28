@@ -40,67 +40,9 @@ UI 测试从齿轮进入电视、收藏和设置页，检查首项收藏、取�
 - [保留连续分片地址后的中间记录](huya-window-excerpt.txt) 第 2 线取得 133 个采样并推进 28.98 秒，中间有一次约 4 秒的时间回退，随后重连。此文件为初播片段摘录。
 - [660000 后续波动](huya-660000.txt) 发生在最终启动检查之前，平台显示开播，但没有解码出画面。测试同时尝试了原生资源加载和 HTTPS 直连。日志中 qiliu-hls 表示通过资源加载委托刷新列表，https 表示交回 AVPlayer 直接请求。线路失败后再试其他 CDN。
 
-## 2026-12-27 兼容内核回归验收
+## 2026-12-29 央视官方线路结论
 
-不再以一次解码计数作为播放通过；对本地自行生成的 H.264 / HEVC
-样本，需在实际播放器中连续推进至少 8 秒，媒体时间 / 实际时间
-不低于 0.8，且兼容内核新增显示至少 100 帧。纯音频、持续灰屏
-和纵向色块必须判为未通过。切换频道、停止和重启均包含于这组测试。
-真实电视节目与本地样本分开报告；源清单可读不代表可播放，
-未验证授权或明确限制的线路不纳入真实播放测试。
-
-运行异常防护测试（macOS，模拟 VLC 输出停止后抛出 Objective-C 异常）：
-
-```sh
-clang -fobjc-arc -framework Foundation -Iios/Qiliu ios/Tests/VLCSnapshotGuardTests.m ios/Qiliu/VLCSnapshotGuard.m -o /tmp/qiliu-snapshot-guard-test
-/tmp/qiliu-snapshot-guard-test
-```
-
-已配置的公开官方新闻频道可用 Debug 启动参数
-`-uiTest -officialNewsAudit` 进行原生内核独立验收。
-报告写入 Documents/official-news-audit.txt，仅记录数值和诊断，
-不保存音视频；通过要求至少十秒实际媒体时间、图层准备就绪、
-画面色彩抽样正常。无有效画面或无授权入口一律不算通过。
-
-2026-12-27 02:05–02:08 JST 模拟器实测：
-
-| 验收项 | 结果 |
-|---|---|
-| 720p H.264 / VLC | 8.25 秒，新增 206 个显示帧，通过 |
-| 720p HEVC / VLC | 8.50 秒，新增 201 个显示帧，通过 |
-| 纯音频 / VLC | 识别无视频，不通过播放验收（符合预期） |
-| 均匀灰屏及纵向灰块 / VLC | 均判持续灰屏，不通过播放验收（符合预期） |
-| 回环 HTTP 自制 HLS / VLC | 8.00 秒，新增 190 个显示帧，通过 |
-| 回环 HTTP 自制 HLS / AVPlayer | 8.38 秒，图层与时钟正常，通过 |
-| CCTV-13 原生公开新闻源 | 720p、576p、480p 样本检测异常；360p 图层和色彩通过，19.86 秒实际推进 |
-
-CCTV-13 的此项测试只证明日本本地模拟器在该时段该线路有效，不代表
-其他档位、其他时段或实体设备必然正常。用户当时已在实体机确认
-CCTV-10、CCTV-13 原生画面出现，CCTV-1 音频但无画面，CCTV-5/6
-播放失败。目录的 CCTV-5 暂无精确的公开媒体地址，CCTV-6/10 第三方
-线路的分发授权尚未核实，因此不将它们的目录存在性当作播放验收。
-
-回环 HLS 复现（媒体来自自己的合成视频，不使用任何外部节目）：
-```sh
-mkdir -p /tmp/qiliu-local-hls
-ffmpeg -i /tmp/qiliu-tv-fixture/synthetic-h264.mp4 -c copy -hls_time 2 \
-  -hls_playlist_type event -hls_segment_filename /tmp/qiliu-local-hls/segment%03d.ts \
-  /tmp/qiliu-local-hls/synthetic-hls.m3u8
-python3 -m http.server 18752 --bind 127.0.0.1 --directory /tmp/qiliu-local-hls
-```
-Debug 启动参数 `-uiTest -syntheticTVFixture -localHLSFixture`；
-追加 `-compatibility` 验收 VLC，否则验收 AVPlayer。测试结束即关闭
-回环服务；发行代码不允许 HTTP 环回例外。
-
-同日 02:09 JST 对 CCTV-1 官方现有线路做相同原生验收：
-720p、576p、480p 持续画面异常；360p 通过，媒体时间推进 17.44 秒。
-因此自动起播优先两台共同实测通过的 360p，保留所有已公布质量及用户
-显式选择。音频-only、异常画面优先尝试下一原生变体，确认解码或渲染
-错误才自动进入兼容内核。新增默认画质和自动切换的红绿回归契约。
-
-02:11 JST 再次验收时央视一套 360p 也曾失败；实际清单的
-`EXT-X-TARGETDURATION` 为 4 秒，旧的四次异常采样判失败约 1.6 秒，
-不足以跨过一个 HLS 分片。现要求至少 8 秒持续异常才拒绝线路，
-正常画面需连续 6 秒且至少 12 个独立样本；时钟跳变不计入连续证据。
-02:14 JST 最新构建央视一套原生 360p 首线通过，推进 10.13 秒。
-此结果仍属于特定时段的模拟器实测，不保证长期稳定或真机表现。
+CCTV-1（720p、360p）与 CCTV-13（720p）的分片传输层完整，没有丢包，音频解码零错误，
+但视频几乎整屏无法解码；同为 H.264 High 的 CCTV-10 目录线路零错误。央视网自己的播放器
+在同一网络能出画，其脚本含 hls_cdrm、video_protect 与 WebAssembly 模块，据此判断画面经过加扰。
+此前为它加入的 VLC 兼容内核、画质轮换和灰屏采样已移除。

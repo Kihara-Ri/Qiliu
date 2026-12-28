@@ -38,7 +38,13 @@
       ]
     }
 
-    static var seenChannel: Source { Source.tv[1] }
+    static var seenChannel: Source { channels[4] }
+    static var unavailable: [String: TVAvailability.Record] {
+      let failures: [(Source, PlaybackDiagnosis)] = [(channels[1], .http(404)), (channels[3], .timeout)]
+      return Dictionary(uniqueKeysWithValues: failures.map { source, result in
+        (source.id, .init(reason: TVAvailability.reason(for: result)!, lines: source.lines, date: Date(), fromProbe: false))
+      })
+    }
     static var video: URL? {
       let url = URL.documentsDirectory.appending(path: "fixture.mp4")
       return FileManager.default.fileExists(atPath: url.path) ? url : nil
