@@ -78,9 +78,6 @@ struct TVCustomSourceManager: View {
   @State private var resultMessage = ""
   @State private var showingResult = false
   @State private var deleting: Source?
-  @State private var catalogAddress: String = TVRouteCatalog.configuredAddress(store: TVDirectoryStorage.defaults)
-  @State private var catalogMessage = ""
-  @State private var confirmCatalog = false
 
   var body: some View {
     NavigationStack {
@@ -96,25 +93,6 @@ struct TVCustomSourceManager: View {
           .disabled(entries.count >= TVCustomSources.maximumSources)
           Text("最多 200 个频道。仅导入本地 M3U 频道列表，最大 1 MB，不会读取媒体分片。" + (defaultCountry.isEmpty ? "" : " 新增频道默认归入" + TVDirectoryCatalog.regionName(defaultCountry) + "。"))
             .font(.caption).foregroundStyle(.secondary)
-        }
-        Section("可信线路目录") {
-          TextField("HTTPS JSON 线路目录（可选）", text: $catalogAddress)
-            .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-            .accessibilityIdentifier("trustedTVRouteCatalog")
-          Button("保存目录") {
-            if catalogAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-              TVDirectoryStorage.defaults.set("", forKey: TVRouteCatalog.preferenceKey)
-              catalogMessage = "已停用远程目录，保留应用内公布的线路。"
-            } else if let url = URL(string: catalogAddress.trimmingCharacters(in: .whitespacesAndNewlines)),
-              TVManagedRoute.validHTTPS(url), url.pathExtension.lowercased() == "json" {
-              confirmCatalog = true
-            } else {
-              catalogMessage = "请输入不包含身份凭据的 HTTPS .json 地址。"
-            }
-          }
-          Text("适用于 CCTV-1 / CCTV-13。仅添加你信任并确认有权观看的线路目录；打开频道时自动更新和检查，源站拒绝访问不会被绕过。")
-            .font(.caption).foregroundStyle(.secondary)
-          if !catalogMessage.isEmpty { Text(catalogMessage).font(.caption).foregroundStyle(.secondary) }
         }
         Section("自定义频道") {
           ForEach(entries) { source in
@@ -165,17 +143,6 @@ struct TVCustomSourceManager: View {
         showingResult = true
       }
       .alert("导入结果", isPresented: $showingResult) { Button("好", role: .cancel) {} } message: { Text(resultMessage) }
-      .alert("信任此线路目录？", isPresented: $confirmCatalog) {
-        Button("保存并信任") {
-          let address = catalogAddress.trimmingCharacters(in: .whitespacesAndNewlines)
-          TVDirectoryStorage.defaults.set(address, forKey: TVRouteCatalog.preferenceKey)
-          catalogAddress = address
-          catalogMessage = "目录已保存；下次打开频道时刷新。"
-        }
-        Button("取消", role: .cancel) {}
-      } message: {
-        Text("栖流会定期读取此目录并尝试其中公开、授权的 HTTPS 直播线路。请只使用你控制或已确认可信的目录。")
-      }
       .confirmationDialog("删除自定义频道？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
         Button("删除", role: .destructive) {
           if let deleting {

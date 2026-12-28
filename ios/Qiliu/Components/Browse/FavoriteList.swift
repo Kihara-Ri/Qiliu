@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 收藏页：分「现在能看 / 暂时查不到状态 / 未开播」。一个直播间的状态都还没查到时，
+/// 收藏页：分「现在能看 / 暂时查不到状态 / 未开播或无法播放」。一个直播间的状态都还没查到时，
 /// 分组只是猜测，先按收藏顺序平铺。每组内部保持收藏顺序，播放不会改变位置。
 /// 可见的行每 90 秒查一次开播状态，列表收起（active 为 false）时停止。
 struct FavoriteList: View {
@@ -19,7 +19,7 @@ struct FavoriteList: View {
         if known {
           section("现在能看", zip(favorites, groups).filter { $0.1 == .live }.map { $0.0 })
           section("暂时查不到状态", zip(favorites, groups).filter { $0.1 == .unknown }.map { $0.0 })
-          section("未开播", zip(favorites, groups).filter { $0.1 == .offline }.map { $0.0 })
+          section("未开播或无法播放", zip(favorites, groups).filter { $0.1 == .offline }.map { $0.0 })
         } else {
           ForEach(favorites) { item in
             row(item)

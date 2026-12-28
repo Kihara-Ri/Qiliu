@@ -12,7 +12,7 @@ struct NowPlayingHeader: View {
   private var isSaved: Bool { model.favorites.contains { $0.id == current.id } }
 
   private var statusText: String {
-    if !model.message.isEmpty { return model.failed ? "连接失败" : "正在连接" }
+    if !model.message.isEmpty { return model.failureLabel ?? "正在连接" }
     return model.isPaused ? "已暂停" : "正在看"
   }
 
@@ -32,9 +32,6 @@ struct NowPlayingHeader: View {
             .foregroundStyle(isWatching ? palette.accent : .secondary)
           Text(current.platformName)
             .foregroundStyle(palette.ink.opacity(0.75))
-          if model.activeEngine == .compatibility {
-            Text("兼容内核").foregroundStyle(palette.muted)
-          }
         }
         .font(.system(size: 12.5))
         .lineLimit(1)

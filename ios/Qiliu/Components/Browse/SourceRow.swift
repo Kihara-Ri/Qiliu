@@ -18,19 +18,25 @@ struct SourceRow: View {
   private var isCurrent: Bool { model.current?.id == source.id }
 
   var body: some View {
+    let down = model.unavailability(source)
     HStack(spacing: 10) {
       Button(action: onPlay) {
         HStack(spacing: 11) {
           SourceAvatar(source: source, size: 38)
+            .unavailableStyle(down != nil)
           VStack(alignment: .leading, spacing: 2) {
             Text(source.displayTitle)
               .font(.system(size: 15, weight: isCurrent ? .semibold : .regular))
-              .foregroundStyle(.primary)
+              .foregroundStyle(down == nil ? Color.primary : palette.muted)
               .lineLimit(1)
             HStack(spacing: 8) {
               Text(source.platformName)
                 .foregroundStyle(.secondary)
-              if let status {
+              if let down {
+                Label(down.label, systemImage: "exclamationmark.circle")
+                  .labelStyle(.titleAndIcon)
+                  .foregroundStyle(.secondary)
+              } else if let status {
                 Text(status)
                   .foregroundStyle(status == "直播中" ? palette.live : .secondary)
               }
@@ -53,6 +59,7 @@ struct SourceRow: View {
         .contentShape(Rectangle())
       }
       .accessibilityLabel(source.displayTitle)
+      .accessibilityValue(down.map { "无法播放，" + $0.label } ?? "")
 
       LiveAlertBell(source: source)
 
@@ -74,5 +81,12 @@ struct SourceRow: View {
       isCurrent ? palette.accentSoft : Color.clear,
       in: RoundedRectangle(cornerRadius: 10)
     )
+  }
+}
+
+extension View {
+  /// 放不了的频道：台标去色并压暗，仍可点开看原因或重试。
+  func unavailableStyle(_ down: Bool) -> some View {
+    grayscale(down ? 1 : 0).opacity(down ? 0.45 : 1)
   }
 }
