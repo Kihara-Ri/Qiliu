@@ -4,7 +4,9 @@
 
 ## 操作
 
-- 竖屏画面下方的控制条只放暂停、静音、画质和横屏全屏，线路、播放数据和重新连接在「⋯」菜单里。横屏控制条地方够，各自单独放。收藏页分「现在能看 / 暂时查不到状态 / 未开播」，横屏和 iPad 首页只推荐现在能看的收藏，没有时推荐电视频道。
+- 竖屏画面上叠着两组控件，一起淡出：顶部是当前直播的头像、状态、开播提醒、收藏和设置，底部控制条只放暂停、静音、画质和横屏全屏，线路、播放数据和重新连接在「⋯」菜单里。横屏控制条地方够，各自单独放。收藏页分「现在能看 / 暂时查不到状态 / 未开播」，横屏和 iPad 首页只推荐现在能看的收藏，没有时推荐电视频道。
+- 竖屏选台页是一页：上面一排收藏主播的头像（强调色圈正在看，绿圈开播，未开播压暗），下面是 4 列台标宫格（绿点表示本机曾检测到画面，不代表现在可用）和常用地区标签。长按头像或台标可收藏、开关开播提醒；「全部」打开分组列表。横屏与 iPad 抽屉仍是「收藏 / 电视」两页列表。
+- 上拉拖条（或在列表上向上划）把画面缩成顶部迷你播放条；下拖拖条或迷你条、点迷你条恢复。
 - 主播搜索优先显示昵称精确、前缀及包含匹配，然后才排列模糊匹配；相同匹配程度及开播状态下交错展示不同平台的结果。可筛选 Bilibili、虎牙或斗鱼，查询失败的平台会显示重试入口。
 - 右上角齿轮打开观看面板。在播放页粘贴直播间或 HTTPS 的 M3U8、MP4、M4V、MOV 地址。星标只收藏，播放成功后记住来源。可复制当前直播间地址、换线、选择平台画质、重连、查看播放详情。系统播放器提供画中画。
 - 收藏页按需查询可见直播间的名称、头像和开播状态，每 90 秒更新。 每个主播旁的铃铛是独立开播订阅，不受书签收藏影响，默认没有订阅任何主播；在设置「主播通知」中集中关闭或管理。电视页提供央视 1、13 和 iptv-org 公开目录，可按国家或地区、语言、分类及关键词筛选。目录只列出未关闭、未标记成人内容且有 HTTPS M3U8 的频道。
@@ -34,21 +36,24 @@ Qiliu/
   Qiliu.swift                 App 入口与 AppDelegate
   Viewer/
     Viewer.swift              根视图：状态、键盘快捷键、空闲淡出、前后台、共用动作
-    Viewer+Portrait.swift     竖屏 iPhone：16:9 画面 + 信息栏 + 常驻选台面板
+    Viewer+Portrait.swift     竖屏 iPhone：16:9 画面（信息叠在画面上）+ 可上拉展开的选台页
     Viewer+Cinema.swift       横屏与 iPad：铺满画面 + 浮动标题/控制条 + 右侧抽屉
   Model/
     LiveWatchState.swift       开播状态机、平台明确状态解析
     AnchorSearchRanking.swift  主播昵称相关度与跨平台排序
+    PlayerCollapse.swift      竖屏画面收起进度：跟手、吸附和缩放几何（纯计算）
+    PickerFixture.swift       仅 Debug：选台页的离线演示数据
     Source+Display.swift      标题清理、平台名、是否电视频道、画质名（App 与实况共用）
     FavoriteGroup.swift       收藏分组规则（同桌面 src/ui/sources.ts）
     ChannelFilters.swift      电视目录筛选条件
     UsageNote.swift / AppInfo.swift
   Components/
     Playback/  控制条（PortraitControlBar、CinemaControlBar）及其按钮、画质/线路菜单、「⋯」菜单、
-               NowPlayingHeader、PlaybackNotice、StatsCard、SlimVolumeSlider、OrbitalRing
+               NowPlayingHeader、MiniPlayerBar、PlaybackNotice、StatsCard、SlimVolumeSlider、OrbitalRing
     Browse/    ChannelBrowser、LobbyView、SearchField、SourceRow、SourceAvatar、FavoriteList、
-               TVChannelList、ChannelFilterMenu、SearchResults、AnchorResults、ParsedSourceCard
-    Chrome/    CircleIconButton（齿轮、列表）、DrawerMotion（侧栏开合）
+               TVChannelList、ChannelFilterMenu、SearchResults、AnchorResults、ParsedSourceCard、
+               FavoriteStrip、LiveRingAvatar、ChannelTile（含 ChannelGrid）、RegionTag
+    Chrome/    CircleIconButton（齿轮、列表）、DrawerMotion（侧栏开合）、CollapseDrag、PickerGrabber
     Settings/  PhoneSettingsSheet、PadSettingsModal 及其四个分页、AccountRow、SettingCard
 Shared/
   QiliuTheme.swift            配色令牌，App 与 QiliuLiveActivity 共用
@@ -58,6 +63,18 @@ Shared/
 - 新控件放进 `Components/` 对应分组，自己一个文件；需要在竖屏和横屏用不同尺寸时加参数或 `SurfaceDensity`，不要复制一份。
 - 颜色只从 `QiliuPalette` 取（见下节），状态文字与分组规则只在 `Model/` 定义一次。
 - Viewer 的 `@State` 为了让两个布局扩展文件访问而不加 `private`，组件里不要直接引用 Viewer。
+
+### 竖屏选台页
+
+- 画面层始终是 `Viewer` 里的同一个视图，收起时只做缩放和平移，不重建播放层，也不打断画中画。`PlayerCollapse.progress`（0 到 1）同时驱动画面、迷你条底色和画面区高度，改尺寸只改这个结构里的常量。
+- `ChannelBrowser(unified: true)` 是竖屏版本：`TVChannelList(grid: true, lead:)` 把收藏头像排放在宫格首页顶部。抽屉版本不传这两个参数。
+- 强调色只给正在看的项。选台页设置环境值 `quietMarks` 并把 `tint` 设为文字色；收藏、铃铛这类标记读取 `quietMarks`。
+- 离线查看：启动参数 `-uiTest -pickerFixture`，可在应用 Documents 放一个 `fixture.mp4` 作为画面。
+- 几何测试：
+  ```sh
+  swiftc ios/Qiliu/Model/PlayerCollapse.swift ios/Tests/PlayerCollapseTests.swift -o /tmp/qiliu-collapse && /tmp/qiliu-collapse
+  ```
+  `ViewerTests.testPortraitPickerExpandsRestoresAndListsFavorites` 覆盖展开、恢复、全部收藏和地区页，并保存各状态截图。
 
 ## 配色
 
@@ -132,6 +149,7 @@ swiftc ios/Qiliu/Model/{PlaybackDiagnosis,TVPlaybackEngine,TVRouteCatalog}.swift
 ## 动效回归
 
 - ViewerTests.testPanel 从齿轮开合底部抽屉及横屏右侧面板，切换播放、电视、收藏、设置，收藏首条和删除最后一条，检查扫码入口。Debug 参数 `-traceDrawer` 在应用 Documents/drawer.txt 追加每次抽屉动画采样的展开比例和横纵偏移。
+- 竖屏慢速上拉、下拖，停在半路松手应吸附到一端；画面不黑屏、不重建，减少动态效果时直接切换。
 - 竖屏和横屏检查开合、反向与减少动态效果。宽度达到 640 pt 时侧靠，480 pt 以上的横向窗口也侧靠。连续调整窗口跟随输入，跨布局时过渡。检查窄分屏、全屏、键盘、旋转与大字。
 - 检查竖屏「⋯」菜单里的线路子菜单、播放数据开关和重新连接；收藏在三个分组之间移动、首页快捷入口从电视换成收藏时的过渡；暖瓷与冰蓝两套配色下的设置表单、登录页和灵动岛。
 - 检查画质和线路选项增减、播放详情展开和收起、错误提示出现和清除、频道加载与筛选、扫码弹窗打开和关闭、设置中拖动及恢复控件、空闲淡出。拖动过程直接跟手。

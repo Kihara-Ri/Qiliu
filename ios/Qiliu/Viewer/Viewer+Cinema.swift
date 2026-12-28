@@ -79,7 +79,7 @@ extension Viewer {
       if let current = model.current {
         VStack(spacing: 0) {
           HStack(alignment: .center) {
-            NowPlayingHeader(current: current, style: .overlay)
+            NowPlayingHeader(current: current)
             Spacer(minLength: 120)
           }
           .padding(.leading, leadingInset)

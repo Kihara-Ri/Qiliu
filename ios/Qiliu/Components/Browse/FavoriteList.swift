@@ -48,11 +48,6 @@ struct FavoriteList: View {
 
   private func row(_ item: Source) -> some View {
     SourceRow(source: item, status: model.statuses[item.id]) { onPlay(item) }
-      .task(id: active) {
-        while active && !Task.isCancelled {
-          await model.refreshFavorite(item)
-          do { try await Task.sleep(for: .seconds(90)) } catch { return }
-        }
-      }
+      .modifier(FavoriteStatusRefresh(source: item, active: active))
   }
 }
