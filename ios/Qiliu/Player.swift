@@ -96,6 +96,18 @@ final class Playback: ObservableObject {
         Task { await self.syntheticTVTest() }
         return
       }
+      if PickerFixture.enabled {
+        favorites = PickerFixture.streamers + [Source.tv[0]]
+        statuses = PickerFixture.statuses
+        current = PickerFixture.streamers[0]
+        TVViewingHistory.record(PickerFixture.seenChannel, store: TVDirectoryStorage.defaults)
+        if let video = PickerFixture.video {
+          player.replaceCurrentItem(with: AVPlayerItem(url: video))
+          player.isMuted = true
+          player.play()
+        }
+        return
+      }
       if args.contains("-uiTest"), args.contains("-liveAlertFixture") {
       favorites = [
         Source(title: "测试主播 A", id: "https://www.huya.com/10000000001"),
@@ -150,7 +162,7 @@ final class Playback: ObservableObject {
 
   func refreshFavorite(_ source: Source) async {
     #if DEBUG
-      if ProcessInfo.processInfo.arguments.contains("-liveAlertFixture") { return }
+      if ProcessInfo.processInfo.arguments.contains("-liveAlertFixture") || PickerFixture.enabled { return }
     #endif
     guard source.lines.isEmpty, let info = try? await Resolver.resolve(source, metadata: true),
       !Task.isCancelled, let i = favorites.firstIndex(where: { $0.id == source.id })
