@@ -1,17 +1,15 @@
 //! 匿名接收 Bilibili 直播间弹幕。断线、静默和令牌失效都会换服务器重连，不影响播放。
 
-use std::future::Future;
 use std::io::Read;
 use std::time::Duration;
 
 use flate2::read::ZlibDecoder;
-use futures_util::{SinkExt, StreamExt};
 use reqwest::Client;
 use serde_json::{json, Value};
-use tokio::time::{interval_at, sleep, timeout, Instant};
-use tokio_tungstenite::{connect_async, tungstenite::Message};
+use tokio_tungstenite::tungstenite::Message;
 
 use crate::danmaku::ChatMessage;
+use crate::danmaku_socket::{Incoming, Session};
 
 const ROOM_API: &str = "https://api.live.bilibili.com/room/v1/Room/get_info";
 const SERVER_API: &str = "https://api.live.bilibili.com/xlive/web-room/v1/index/getDanmuInfo";
@@ -37,36 +35,6 @@ pub struct Server {
     pub urls: Vec<String>,
     pub token: String,
     pub device: String,
-}
-
-#[derive(Debug)]
-pub enum Event {
-    Connected,
-    /// 一个 JSON 通知，由 `parse_chat` 挑出弹幕。
-    Notice(Value),
-    Disconnected { reason: String, retry_in: Duration },
-}
-
-#[derive(Debug, Clone, Copy)]
-pub struct Timing {
-    pub connect: Duration,
-    pub heartbeat: Duration,
-    /// 心跳每次都有回应，超过这个时间什么都没收到就是断了。
-    pub silence: Duration,
-    pub retry_min: Duration,
-    pub retry_max: Duration,
-}
-
-impl Default for Timing {
-    fn default() -> Self {
-        Self {
-            connect: Duration::from_secs(10),
-            heartbeat: Duration::from_secs(30),
-            silence: Duration::from_secs(70),
-            retry_min: Duration::from_secs(1),
-            retry_max: Duration::from_secs(60),
-        }
-    }
 }
 
 pub struct Api {
@@ -148,92 +116,42 @@ impl Api {
     }
 }
 
-/// 一直运行到调用方丢弃这个 future。
-pub async fn receive<F, Fut>(room: u64, timing: Timing, mut find_server: F, mut emit: impl FnMut(Event))
-where
-    F: FnMut() -> Fut,
-    Fut: Future<Output = Result<Server, String>>,
-{
-    let mut failures = 0u32;
-    let mut attempt = 0usize;
-    loop {
-        let mut connected = false;
-        let reason = match find_server().await {
-            Err(reason) => reason,
-            Ok(server) => {
-                let url = &server.urls[attempt % server.urls.len()];
-                attempt += 1;
-                session(room, url, &server, timing, |event| {
-                    connected |= matches!(event, Event::Connected);
-                    emit(event);
-                })
-                .await
-            }
-        };
-        failures = if connected { 0 } else { failures + 1 };
-        let retry_in = (timing.retry_min * 2u32.pow(failures.min(6))).min(timing.retry_max);
-        emit(Event::Disconnected { reason, retry_in });
-        sleep(retry_in).await;
+impl Server {
+    pub fn session(&self, room: u64, attempt: usize) -> Session {
+        let auth = json!({
+            "uid": 0, "roomid": room, "protover": 2, "platform": "web", "type": 2,
+            "buvid": self.device, "key": self.token,
+        });
+        Session {
+            url: self.urls[attempt % self.urls.len()].clone(),
+            hello: vec![Message::binary(encode(OP_AUTH, auth.to_string().as_bytes()))],
+            heartbeat: Message::binary(encode(OP_HEARTBEAT, b"")),
+            decode: read_frame,
+        }
     }
 }
 
-/// 跑完一次连接，返回断开原因。
-async fn session(room: u64, url: &str, server: &Server, timing: Timing, mut emit: impl FnMut(Event)) -> String {
-    let socket = match timeout(timing.connect, connect_async(url)).await {
-        Ok(Ok((socket, _))) => socket,
-        Ok(Err(error)) => return format!("无法连接弹幕服务器：{error}"),
-        Err(_) => return "连接弹幕服务器超时".to_string(),
-    };
-    let (mut writer, mut reader) = socket.split();
-    let auth = json!({
-        "uid": 0, "roomid": room, "protover": 2, "platform": "web", "type": 2,
-        "buvid": server.device, "key": server.token,
-    });
-    if let Err(error) = writer.send(Message::binary(encode(OP_AUTH, auth.to_string().as_bytes()))).await {
-        return format!("弹幕认证发送失败：{error}");
-    }
-    let mut heartbeat = interval_at(Instant::now() + timing.heartbeat, timing.heartbeat);
-    let mut last_frame = Instant::now();
-    loop {
-        let frame = tokio::select! {
-            _ = heartbeat.tick() => {
-                if let Err(error) = writer.send(Message::binary(encode(OP_HEARTBEAT, b""))).await {
-                    return format!("弹幕心跳发送失败：{error}");
+fn read_frame(message: &Message) -> Result<Vec<Incoming>, String> {
+    let Message::Binary(bytes) = message else { return Ok(Vec::new()) };
+    let mut incoming = Vec::new();
+    for (operation, body) in decode(bytes)? {
+        match operation {
+            OP_AUTH_REPLY => {
+                let code = serde_json::from_slice::<Value>(&body).ok().and_then(|reply| reply["code"].as_i64());
+                if code != Some(0) {
+                    return Err(format!("弹幕认证未通过（状态 {}）", code.unwrap_or(-1)));
                 }
-                continue;
+                incoming.push(Incoming::Connected);
             }
-            _ = tokio::time::sleep_until(last_frame + timing.silence) => return "弹幕服务器没有响应".to_string(),
-            frame = reader.next() => frame,
-        };
-        last_frame = Instant::now();
-        let bytes = match frame {
-            Some(Ok(Message::Binary(bytes))) => bytes,
-            Some(Ok(Message::Close(_))) | None => return "弹幕服务器关闭了连接".to_string(),
-            Some(Ok(_)) => continue,
-            Some(Err(error)) => return format!("弹幕连接中断：{error}"),
-        };
-        let packets = match decode(&bytes) {
-            Ok(packets) => packets,
-            Err(error) => return error,
-        };
-        for (operation, body) in packets {
-            match operation {
-                OP_AUTH_REPLY => {
-                    let code = serde_json::from_slice::<Value>(&body).ok().and_then(|reply| reply["code"].as_i64());
-                    if code != Some(0) {
-                        return format!("弹幕认证未通过（状态 {}）", code.unwrap_or(-1));
-                    }
-                    emit(Event::Connected);
+            OP_MESSAGE => {
+                if let Some(chat) = serde_json::from_slice(&body).ok().as_ref().and_then(parse_chat) {
+                    incoming.push(Incoming::Chat(chat));
                 }
-                OP_MESSAGE => {
-                    if let Ok(notice) = serde_json::from_slice(&body) {
-                        emit(Event::Notice(notice));
-                    }
-                }
-                _ => {}
             }
+            _ => {}
         }
     }
+    Ok(incoming)
 }
 
 fn encode(operation: u32, body: &[u8]) -> Vec<u8> {
@@ -318,11 +236,12 @@ fn sign(query: &mut Vec<(&str, String)>, key: &str, timestamp: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::danmaku::Digest;
+    use crate::danmaku_socket::{receive, Event, Timing};
+    use futures_util::{SinkExt, StreamExt};
     use std::cell::{Cell, RefCell};
-    use std::collections::BTreeMap;
     use std::io::Write;
     use tokio::net::TcpListener;
+    use tokio::time::{sleep, timeout};
     use tokio_tungstenite::accept_async;
 
     fn notice(text: &str) -> Vec<u8> {
@@ -422,15 +341,14 @@ mod tests {
         let (texts, drops) = (RefCell::new(Vec::new()), RefCell::new(Vec::new()));
         let lookups = Cell::new(0);
         let client = receive(
-            1,
             timing,
-            || {
+            |attempt| {
                 lookups.set(lookups.get() + 1);
                 let found = Server { urls: vec![url.clone()], token: "t".into(), device: "d".into() };
-                async { Ok(found) }
+                async move { Ok(found.session(1, attempt)) }
             },
             |event| match event {
-                Event::Notice(value) => texts.borrow_mut().push(parse_chat(&value).unwrap().text),
+                Event::Chat(chat) => texts.borrow_mut().push(chat.text),
                 Event::Disconnected { reason, .. } => drops.borrow_mut().push(reason),
                 Event::Connected => {}
             },
@@ -449,75 +367,5 @@ mod tests {
         assert_eq!(drops.borrow().len(), 2);
         assert_eq!(drops.borrow()[1], "弹幕服务器没有响应");
         assert_eq!(lookups.get(), 3, "每次重连都要换新令牌");
-    }
-
-    /// QILIU_DANMAKU_ROOMS=房间号,房间号 QILIU_DANMAKU_SECONDS=300 cargo test live_rooms -- --ignored --nocapture
-    /// 设置 QILIU_DANMAKU_DUMP=目录 会保存弹幕文字和字段统计，不含用户名。
-    #[tokio::test]
-    #[ignore = "requires currently live public Bilibili rooms and network access"]
-    async fn receives_live_rooms() {
-        let rooms = std::env::var("QILIU_DANMAKU_ROOMS").expect("QILIU_DANMAKU_ROOMS");
-        let seconds = std::env::var("QILIU_DANMAKU_SECONDS").ok().and_then(|value| value.parse().ok()).unwrap_or(60);
-        let results = futures_util::future::join_all(
-            rooms.split(',').map(|room| probe(room, Duration::from_secs(seconds))),
-        )
-        .await;
-        for (room, result) in rooms.split(',').zip(&results) {
-            match result {
-                Ok(report) => println!("{report}\n"),
-                Err(error) => println!("房间 {room}：{error}\n"),
-            }
-        }
-        assert!(results.iter().all(Result::is_ok));
-    }
-
-    async fn probe(id: &str, length: Duration) -> Result<String, String> {
-        let api = Api::new()?;
-        let room = api.room_id(id).await?;
-        let started = Instant::now();
-        let mut digest = Digest::default();
-        let mut commands = BTreeMap::<String, u32>::new();
-        let (mut chats, mut dropped, mut connects) = (0u32, 0u32, 0u32);
-        let (mut first, mut last, mut gap) = (None, None::<Instant>, Duration::ZERO);
-        let mut log = String::new();
-        let mut dump = String::new();
-        let feed = receive(room, Timing::default(), || api.server(room), |event| match event {
-            Event::Connected => {
-                connects += 1;
-                log += &format!("\n  {:>4}s 已连接", started.elapsed().as_secs());
-            }
-            Event::Disconnected { reason, retry_in } => {
-                log += &format!("\n  {:>4}s 断开：{reason}，{retry_in:?} 后重连", started.elapsed().as_secs());
-            }
-            Event::Notice(value) => {
-                let command = value["cmd"].as_str().unwrap_or("?").to_string();
-                let Some(chat) = parse_chat(&value) else {
-                    *commands.entry(command).or_default() += 1;
-                    return;
-                };
-                *commands.entry(command).or_default() += 1;
-                let now = Instant::now();
-                first.get_or_insert(now - started);
-                gap = gap.max(last.map_or(Duration::ZERO, |at| now - at));
-                last = Some(now);
-                chats += 1;
-                let kept = digest.push(&chat, now.into_std());
-                dropped += u32::from(!kept);
-                let flags = [&value["info"][0][9], &value["info"][0][12]].map(|flag| flag.as_i64().unwrap_or(0));
-                dump += &format!("{}\n", json!({"ms": (now - started).as_millis() as u64, "text": chat.text, "kept": kept, "flags": flags}));
-            }
-        });
-        let _ = timeout(length, feed).await;
-        let shown = digest.lines(std::time::Instant::now()).len();
-        if let Ok(directory) = std::env::var("QILIU_DANMAKU_DUMP") {
-            std::fs::write(format!("{directory}/{id}.jsonl"), dump).map_err(|error| error.to_string())?;
-        }
-        commands.retain(|_, count| *count > 1);
-        Ok(format!(
-            "房间 {id} {}s\n  连接 {connects} 次{log}\n  弹幕 {chats} 条（丢弃 {dropped}），首条 {:?}，最长间隔 {:.1}s\n  最近 3 分钟显示 {shown} 行\n  通知 {commands:?}",
-            length.as_secs(),
-            first,
-            gap.as_secs_f32(),
-        ))
     }
 }

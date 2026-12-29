@@ -85,6 +85,22 @@ impl DouyuClient {
         // Open API does not expose videoLoop; use its authoritative room_status.
         Ok((id, room))
     }
+    /// 链接里可能是别名，弹幕服务器只认数字房间号。
+    pub async fn room_id(&self, source: &str) -> Result<String, String> {
+        Ok(self.metadata(source).await?.0)
+    }
+    /// 正在进行的房间抽奖要观众发送的口令。弹幕报文本身不标明哪些是口令。
+    pub async fn lottery_password(&self, id: &str) -> Result<Option<String>, String> {
+        let response = common::json(
+            self.http
+                .get("https://www.douyu.com/member/lottery/activity_info")
+                .query(&[("room_id", id)])
+                .send()
+                .await,
+        )
+        .await?;
+        Ok(running_password(&response, timestamp()))
+    }
     pub async fn is_live(&self, source: &str) -> Result<bool, String> {
         let (_, data) = self.metadata(source).await?;
         live_status(&data)
@@ -191,6 +207,15 @@ impl DouyuClient {
         }
         Ok(stream)
     }
+}
+/// 接口在抽奖结束后仍返回上一场，所以要看结束时间；多留半分钟给迟到的弹幕。
+fn running_password(response: &Value, now: u64) -> Option<String> {
+    let data = &response["data"];
+    if common::number(&data["stop_at"])? + 30 < now {
+        return None;
+    }
+    let password = data["join_condition"]["command_content"].as_str()?.trim();
+    (!password.is_empty()).then(|| password.to_string())
 }
 fn timestamp() -> u64 {
     SystemTime::now()
@@ -309,6 +334,14 @@ fn sign(script: &str, id: &str, time: u64) -> Result<String, String> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn only_reports_the_password_of_a_running_lottery() {
+        let response = serde_json::json!({"data": {"stop_at": "1000", "join_condition": {"command_content": "好运来"}}});
+        assert_eq!(super::running_password(&response, 900).as_deref(), Some("好运来"));
+        assert_eq!(super::running_password(&response, 1031), None);
+        assert_eq!(super::running_password(&serde_json::json!({"data": []}), 900), None);
+    }
+
     #[test]
     fn recognizes_live_offline_and_replay() {
         assert!(live_status(&json!({"show_status":1,"videoLoop":0})).unwrap());

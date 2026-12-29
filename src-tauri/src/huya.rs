@@ -96,6 +96,17 @@ impl HuyaClient {
         Ok(payload)
     }
 
+    /// 弹幕按主播 ID 订阅，房间号不能直接用。
+    pub async fn presenter_uid(&self, source: &str) -> Result<u64, String> {
+        let payload = self.room_info(&parse_room_id(source)?).await?;
+        payload
+            .pointer("/data/profileInfo/uid")
+            .and_then(value_as_u64)
+            .or_else(|| payload.pointer("/data/liveData/uid").and_then(value_as_u64))
+            .filter(|uid| *uid > 0)
+            .ok_or_else(|| "虎牙没有返回主播 ID".to_string())
+    }
+
     pub async fn is_live(&self, source: &str) -> Result<bool, String> {
         let room_id = parse_room_id(source)?;
         let payload = self.room_info(&room_id).await?;
