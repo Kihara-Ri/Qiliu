@@ -10,6 +10,7 @@ const origin = "http://qiliu.test";
 function mockDesktop() {
   window.requests = [];
   window.inspected = [];
+  window.danmaku = { source: null, status: "connecting", lines: [] };
   const guest = { status: "guest", authenticated: false, userName: "", avatarUrl: "" };
   const channels = Array.from({ length: 200 }, (_, i) => ({ id: `Ch${i}.jp`, name: i ? `Channel ${i}` : "News",
     country: i % 2 ? "FR" : "JP", labels: [], languages: ["jpn"], categories: ["news"], aliases: [], logo: "", lineCount: 1 }));
@@ -114,8 +115,22 @@ function mockDesktop() {
       }
       if (command === "get_iptv_catalog") return { fetchedAt: Date.now(), channels };
       if (command === "plugin:clipboard-manager|read_text") return window.clipboard ?? "";
+      if (command === "start_danmaku") { window.danmaku.source = args.source; return null; }
+      if (command === "stop_danmaku") { window.danmaku.source = null; return null; }
+      if (command === "read_danmaku") return { status: window.danmaku.status, lines: window.danmaku.lines };
+      if (command === "plugin:window|set_always_on_top") { window.onTop = args.value; return null; }
       if (command === "resolve_live_stream") {
         window.requests.push(args);
+        if (args.source.endsWith("/9090")) {
+          return {
+            sourceUrl: args.source, platform: "bilibili", platformLabel: "Bilibili",
+            title: "Live room", roomId: "9090", anchor: "Anchor 9090", avatarUrl: "", coverUrl: "",
+            isLive: true, isReplay: false, url: `${location.origin}/mock-live.mp4`, format: "mp4",
+            lineIndex: 0, lineCount: 1, lineName: "线路 1", lineOptions: [{ index: 0, label: "线路 1" }],
+            qualityLabel: "原画", qualityOptions: [{ value: 10000, label: "原画" }],
+            bitrate: 10000, startPositionSeconds: 0,
+          };
+        }
         if (args.source.endsWith("/Ch0.jp")) {
           return {
             sourceUrl: args.source, platform: "bilibili", platformLabel: "电视频道",
@@ -178,6 +193,80 @@ async function reachable(page, where, scope = "body") {
     return `${node.id || node.className}:${node.textContent.trim().slice(0, 16)} at ${box.top}+${box.height} hits ${hit?.id || hit?.className}`;
   }), scope);
   assert.deepEqual(covered, [], `covered controls: ${where}`);
+}
+
+/** Danmaku stays out of sight until asked for, and keeping the window on top is one press. */
+async function checkDanmaku(page, { has, settle, shot, touch, height }) {
+  const shown = () => page.isVisible("#danmaku-panel");
+  const said = (id, count, ageSeconds) => ({ id, text: `第 ${id} 句弹幕，内容稍微长一点`, count, ageSeconds });
+  assert.equal(await page.isVisible("#danmaku-toggle"), false, "a television channel has no danmaku");
+  await page.keyboard.press("Control+l");
+  await page.fill("#panel-search", "https://live.bilibili.com/9090");
+  await page.click(".link-card .is-primary");
+  await page.waitForFunction(() => window.danmaku.source === "https://live.bilibili.com/9090");
+  if (await has("settings-open")) await page.click("#list-trigger");
+  await settle();
+  assert.equal(await shown(), false, "danmaku never opens by itself");
+  await reachable(page, "danmaku toggle");
+  await shot("danmaku-closed");
+
+  await page.click("#danmaku-toggle");
+  await page.waitForSelector(".danmaku-empty");
+  assert.match(await page.textContent("#danmaku-list"), /正在连接/);
+  await page.evaluate(lines => { window.danmaku.status = "connected"; window.danmaku.lines = lines; },
+    [...Array.from({ length: 24 }, (_, i) => said(i, 1, 150 - i * 4)), said(24, 48, 5)]);
+  await page.waitForFunction(() => document.querySelectorAll(".danmaku-line").length === 25);
+  assert.deepEqual(await page.locator(".danmaku-time").allTextContents(), ["2 分钟前", "1 分钟前", "刚刚"]);
+  assert.equal(await page.locator(".danmaku-line b:visible").allTextContents().then(String), "×48");
+  await settle();
+  await reachable(page, "danmaku open");
+  await shot("danmaku");
+
+  // Reading further up is never interrupted.
+  await page.evaluate(() => { document.getElementById("danmaku-list").scrollTop = 0; });
+  await page.evaluate(line => { window.danmaku.lines.push(line); }, said(25, 1, 0));
+  await page.waitForSelector("#danmaku-latest:not([hidden])");
+  assert.equal(await page.evaluate(() => document.getElementById("danmaku-list").scrollTop), 0);
+  await page.click("#danmaku-latest");
+  await page.waitForFunction(() => document.querySelectorAll(".danmaku-line").length === 26);
+
+  await page.click("#live-video", { position: { x: 40, y: height / 2 } });
+  await settle();
+  assert.equal(await shown(), false, "clicking the picture puts danmaku away");
+  if (!touch) {
+    await page.keyboard.press("c");
+    await settle();
+    assert.equal(await shown(), true);
+    await page.keyboard.press("Escape");
+    await settle();
+    assert.equal(await shown(), false);
+  }
+  await page.mouse.move(60, height / 2);
+  await page.click("#danmaku-toggle");
+  await page.click("#list-trigger");
+  await settle();
+  assert.equal(await shown(), false, "the channel panel takes its place");
+  await page.click("#list-trigger");
+  await settle();
+
+  await page.click("#on-top-toggle");
+  await page.waitForSelector('#on-top-toggle[aria-pressed="true"]');
+  assert.equal(await page.evaluate(() => window.onTop), true);
+  await shot("on-top");
+  // Chromium focuses a clicked button and shortcuts then belong to it; the app's WebKit does not.
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("t");
+  await page.waitForSelector('#on-top-toggle[aria-pressed="false"]');
+  assert.equal(await page.evaluate(() => window.onTop), false);
+
+  await page.click("#settings-trigger");
+  await settle();
+  await page.click("#danmaku-enabled");
+  assert.equal(await page.evaluate(() => window.danmaku.source), null, "switching it off stops receiving");
+  await shot("danmaku-setting");
+  await page.click("#close-preferences");
+  await settle();
+  assert.equal(await page.isVisible("#danmaku-toggle"), false);
 }
 
 async function check(browser, width, height, options = {}) {
@@ -530,6 +619,7 @@ async function check(browser, width, height, options = {}) {
     assert.equal(await page.getAttribute("#app", "data-palette"), "ice");
     await page.keyboard.press("m");
     assert.equal(await page.locator("#live-video").evaluate(v => v.muted), true);
+    await checkDanmaku(page, { has, settle, shot, touch, height });
     assert.deepEqual(errors, []);
     console.log("ok", label);
   } catch (error) {

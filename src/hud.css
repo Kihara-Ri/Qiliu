@@ -41,6 +41,8 @@
 
 .bi-play-fill::before { content: "\f4f4"; }
 .bi-pause-fill::before { content: "\f4c3"; }
+.bi-pin::before { content: "\f4ed"; }
+.bi-pin-fill::before { content: "\f4ec"; }
 .bi-fullscreen::before { content: "\f3df"; }
 .bi-fullscreen-exit::before { content: "\f3de"; }
 
@@ -245,7 +247,8 @@ html[data-platform="windows"] .now-title {
 #play-toggle .bi {
   font-size: 22px;
 }
-#stats-toggle[aria-expanded="true"] {
+#stats-toggle[aria-expanded="true"],
+#on-top-toggle[aria-pressed="true"] {
   color: var(--accent);
 }
 

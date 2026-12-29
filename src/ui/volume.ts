@@ -30,7 +30,7 @@ export function setupVolume(
   }
   app.addEventListener("wheel", (event) => {
     const target = event.target;
-    if (!(target instanceof Element) || target.closest(".settings-panel, .settings-modal-backdrop, .stream-select-menu")) return;
+    if (!(target instanceof Element) || target.closest(".settings-panel, .settings-modal-backdrop, .stream-select-menu, .danmaku-panel")) return;
     event.preventDefault();
     void nudgeVolume(event.deltaY < 0 ? 0.05 : -0.05);
   }, { passive: false });

@@ -9,6 +9,7 @@ const PIN_STORAGE_KEY = "qiliu.panel-pinned.v1";
 interface PanelActions {
   hasSource(): boolean;
   closeSelectors(): void;
+  closeDanmaku(): void;
   clearSearch(): void;
   focusLobbySearch(): void;
   showChannels(): void;
@@ -135,6 +136,7 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
       setExpanded(false);
       actions.closeSelectors();
     } else {
+      actions.closeDanmaku();
       loadActiveList();
       if (!coarsePointer.matches && !actions.hasSource()) {
         focusTimer = window.setTimeout(() => {

@@ -1,0 +1,79 @@
+/* What viewers said in the last few minutes, over the right side of the picture. */
+.bi-chat-left-text::before { content: "\f252" }
+.bi-arrow-down::before { content: "\f128" }
+#danmaku-toggle[aria-expanded="true"] { color: var(--accent) }
+
+.danmaku-panel {
+  --panel-top: calc(max(16px, env(safe-area-inset-top)) + 60px);
+  --panel-bottom: 92px;
+  position: absolute;
+  z-index: 5;
+  top: var(--panel-top);
+  right: 16px;
+  bottom: var(--panel-bottom);
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100% - 32px));
+  height: fit-content;
+  max-height: min(560px, 100% - var(--panel-top) - var(--panel-bottom));
+  margin-block: auto 0;
+  overflow: clip;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 14px;
+  background: rgb(18 19 21 / 88%);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 42%);
+  color: var(--ink);
+  font-size: 14px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(24px);
+  transition: opacity 200ms ease, transform 320ms var(--ease-out), visibility 0s 320ms;
+  -webkit-app-region: no-drag;
+}
+html[data-platform="windows"] .danmaku-panel { --panel-top: 112px }
+@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+  .danmaku-panel { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px) }
+}
+.danmaku-panel.is-open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s }
+.danmaku-panel [hidden] { display: none }
+.danmaku-panel .bi { font: normal 13px/1 "Bootstrap Icons"; -webkit-font-smoothing: antialiased }
+.danmaku-panel button { border: 0; background: none; color: inherit; cursor: pointer }
+.danmaku-panel :is(button, .danmaku-list):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+
+.danmaku-head { display: flex; flex: none; align-items: center; padding: 4px 4px 4px 16px }
+.danmaku-head h2 { flex: 1; margin: 0; font-size: 14px; font-weight: 600 }
+.danmaku-head h2 span { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400 }
+.danmaku-head button { display: grid; width: 40px; height: 40px; padding: 0; place-items: center; border-radius: 10px; color: var(--muted) }
+.danmaku-head button:hover { background: var(--fill-strong); color: var(--ink) }
+
+.danmaku-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 16px 14px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 22%) transparent;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.danmaku-time { margin: 14px 0 4px; color: var(--muted); font-size: 12px }
+.danmaku-time:first-child { margin-top: 4px }
+.danmaku-line { display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 4px 0; line-height: 1.5 }
+.danmaku-line span { min-width: 0; overflow-wrap: anywhere }
+.danmaku-line b { flex: none; margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums }
+.danmaku-empty { margin: 0; padding: 20px 8px 24px; color: var(--muted); line-height: 1.65; text-align: center; text-wrap: balance }
+.danmaku-panel .danmaku-latest {
+  position: absolute; right: 0; bottom: 12px; left: 0; width: fit-content; min-height: 36px; margin: auto; padding: 0 14px;
+  border-radius: 10px; background: var(--ink); color: #17181a; font-size: 13px;
+}
+
+@media (max-height: 540px) {
+  .danmaku-panel { --panel-top: 68px; --panel-bottom: 76px }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .danmaku-panel { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none }
+}
+@media (prefers-reduced-motion: reduce) {
+  .danmaku-panel { transition: none }
+}
