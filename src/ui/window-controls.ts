@@ -5,6 +5,7 @@ import { element, isPrimaryShortcut } from "./dom";
 interface WindowActions {
   readonly open: boolean;
   readonly preferencesOpen: boolean;
+  restoreWindowedRatio(): void;
   setSettingsOpen(open: boolean): void;
   setPreferencesOpen(open: boolean): void;
   closeSelectors(): void;
@@ -35,6 +36,7 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
   let fullscreenTransitionTimer: number | null = null;
   let fullscreenTransitioning = false;
   let fullscreenGuardUntil = 0;
+  let previousFullscreen = false;
   fullscreenToggle.addEventListener("click", () => void toggleFullscreen());
   window.addEventListener("resize", () => {
     if (fullscreenTransitioning) {
@@ -164,6 +166,7 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
     applyFullscreenState(next);
     try {
       await appWindow.setFullscreen(next);
+      if (next) previousFullscreen = true;
     } catch {
       applyFullscreenState(!next);
     }
@@ -176,7 +179,10 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
   }
 
   async function renderFullscreen(): Promise<void> {
-    applyFullscreenState(Boolean(await appWindow.isFullscreen()));
+    const fullscreen = Boolean(await appWindow.isFullscreen());
+    applyFullscreenState(fullscreen);
+    if (previousFullscreen && !fullscreen) actions.restoreWindowedRatio();
+    previousFullscreen = fullscreen;
   }
 
   function selectedText(target: EventTarget | null): string {

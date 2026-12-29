@@ -16,6 +16,7 @@ import { setupSources } from "./ui/sources";
 import { setupVolume } from "./ui/volume";
 import { setupWatchPanel } from "./ui/watch-panel";
 import { setupWindowControls } from "./ui/window-controls";
+import { setupPlayerWindowRatio } from "./ui/player-window-ratio";
 
 const app = element<HTMLElement>("app");
 const video = element<HTMLVideoElement>("live-video");
@@ -70,7 +71,9 @@ const panel = setupWatchPanel(app, coarsePointer, {
   refreshFavorites: sources.refreshFavorites,
   togglePause: () => { void supervisor.togglePause(); },
 });
+const playerRatio = setupPlayerWindowRatio(video, /Macintosh/u.test(navigator.userAgent) && !coarsePointer.matches && navigator.maxTouchPoints <= 1);
 setupWindowControls(app, coarsePointer, {
+  restoreWindowedRatio: playerRatio.restoreWindowedRatio,
   get open() { return panel.open; },
   get preferencesOpen() { return panel.preferencesOpen; },
   setSettingsOpen: panel.setSettingsOpen,
@@ -111,6 +114,7 @@ if (!sources.restore()) {
 }
 
 window.addEventListener("beforeunload", () => {
+  playerRatio.dispose();
   sources.dispose();
   account.dispose();
   disposeAppUpdates();
