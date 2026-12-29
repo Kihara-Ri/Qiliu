@@ -118,6 +118,13 @@ function mockDesktop() {
       if (command === "start_danmaku") { window.danmaku.source = args.source; return null; }
       if (command === "stop_danmaku") { window.danmaku.source = null; return null; }
       if (command === "read_danmaku") return { status: window.danmaku.status, lines: window.danmaku.lines };
+      if (command === "plugin:window|is_fullscreen") return Boolean(window.fullscreen);
+      if (command === "plugin:window|set_fullscreen") {
+        // As on macOS: going fullscreen forgets that the window was on top.
+        window.fullscreen = args.value;
+        if (args.value) window.onTop = false;
+        return null;
+      }
       if (command === "plugin:window|set_always_on_top") { window.onTop = args.value; return null; }
       if (command === "resolve_live_stream") {
         window.requests.push(args);
@@ -255,8 +262,14 @@ async function checkDanmaku(page, { has, settle, shot, touch, height }) {
   await shot("on-top");
   // Chromium focuses a clicked button and shortcuts then belong to it; the app's WebKit does not.
   await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press("f");
+  await page.waitForFunction(() => window.fullscreen);
+  await page.waitForTimeout(1100);
+  assert.equal(await page.evaluate(() => window.onTop), false, "a fullscreen window needs no pinning");
+  await page.keyboard.press("f");
+  await page.waitForFunction(() => !window.fullscreen && window.onTop, null, { timeout: 3000 });
   await page.keyboard.press("t");
-  await page.waitForSelector('#on-top-toggle[aria-pressed="false"]');
+  await page.waitForSelector('#on-top-toggle[aria-pressed="false"]', { state: "attached" });
   assert.equal(await page.evaluate(() => window.onTop), false);
 
   await page.click("#settings-trigger");

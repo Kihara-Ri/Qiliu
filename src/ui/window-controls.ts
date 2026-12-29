@@ -212,6 +212,8 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
     applyFullscreenState(fullscreen);
     if (previousFullscreen && !fullscreen) actions.restoreWindowedRatio();
     previousFullscreen = fullscreen;
+    // macOS drops the window back to the normal level when it enters fullscreen.
+    if (onTop && !fullscreen) await appWindow.setAlwaysOnTop(true).catch(() => undefined);
   }
 
   function selectedText(target: EventTarget | null): string {
