@@ -49,7 +49,7 @@ const account = setupBilibiliAccount({
 const supervisor = new PlaybackSupervisor(video, state => {
   view.renderPlaybackState(state, sources.current);
   if (state.phase === "playing") sources.notePicture(video);
-  sources.renderFavorites();
+  sources.notePlayback(state);
 }, stats => {
   view.renderPlaybackStats(stats, sources.current);
   if (!stats.active) return;

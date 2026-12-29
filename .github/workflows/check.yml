@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-15
+    runs-on: macos-15-intel # same macOS release; avoid ARM runner capacity delays
     timeout-minutes: 25
 
     steps:
@@ -33,3 +33,33 @@ jobs:
 
       - name: Test and build
         run: npm run check
+
+
+      - name: iOS alert and search contracts
+        run: |
+          swiftc ios/Qiliu/Model/LiveWatchState.swift ios/Tests/LiveWatchStateTests.swift -o "$RUNNER_TEMP/live-state-tests"
+          "$RUNNER_TEMP/live-state-tests"
+          swiftc ios/Qiliu/Model/AnchorSearchRanking.swift ios/Tests/AnchorSearchRankingTests.swift -o "$RUNNER_TEMP/ranking-tests"
+          "$RUNNER_TEMP/ranking-tests"
+
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install Web Push requirements
+        run: python -m pip install -r server/notify/requirements.txt
+      - name: Notification service contracts
+        working-directory: server/notify
+        run: python -m unittest discover -s tests -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate companion scripts
+        run: |
+          node --check server/notify/static/app.js
+          node --check server/notify/static/sw.js
+          node --check server/notify/tests/browser.cjs

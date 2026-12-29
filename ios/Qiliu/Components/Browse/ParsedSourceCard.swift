@@ -17,6 +17,7 @@ struct ParsedSourceCard: View {
         .font(.subheadline.weight(.semibold))
         .lineLimit(1)
       Spacer()
+      LiveAlertBell(source: source)
       if let onSave {
         Button(action: onSave) {
           Image(systemName: "bookmark")

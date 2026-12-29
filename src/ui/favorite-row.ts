@@ -8,6 +8,8 @@ export interface SourceItem {
   detail: string[];
   image: string;
   tv: boolean;
+  /** ISO country code of a TV channel, shown as a small tag on grid tiles. */
+  region?: string;
 }
 
 export interface RowState {
@@ -16,6 +18,8 @@ export interface RowState {
   status: string;
   group: RowGroup;
   saved: boolean;
+  /** Why this TV source cannot be played, otherwise empty. */
+  unavailable?: string;
   /** A television channel that has shown a picture on this device. */
   seen?: boolean;
 }
@@ -67,7 +71,17 @@ export function createSourceRow(item: SourceItem, actions: RowActions): HTMLElem
     span.textContent = part;
     detail.append(span);
   }
-  copy.append(name, detail);
+  const reason = document.createElement("span");
+  reason.className = "row-reason";
+  copy.append(name, detail, reason);
+  if (item.region) {
+    // Region code for grid tiles; screen readers already hear the full name in the detail line.
+    const region = document.createElement("span");
+    region.className = "row-region";
+    region.setAttribute("aria-hidden", "true");
+    region.textContent = item.region;
+    face.append(region);
+  }
   const live = document.createElement("span");
   live.className = "visually-hidden row-live";
   const status = document.createElement("span");
@@ -91,11 +105,14 @@ export function updateSourceRow(row: HTMLElement, state: RowState): void {
   row.classList.toggle("is-current", state.current);
   row.classList.toggle("is-live", state.group === "live" && !row.classList.contains("is-tv"));
   row.classList.toggle("is-offline", state.group === "offline");
+  row.classList.toggle("is-unavailable", Boolean(state.unavailable));
+  setText(row.querySelector(".row-reason")!, state.unavailable ?? "");
   if (state.current) play.setAttribute("aria-current", "true");
   else play.removeAttribute("aria-current");
   setText(row.querySelector(".row-status")!, state.status);
-  row.classList.toggle("is-seen", Boolean(state.seen));
-  setText(row.querySelector(".row-live")!, row.classList.contains("is-live") ? "已开播" : state.seen ? "曾放出画面" : "");
+  // A channel that is marked unplayable does not also carry the dot for "showed a picture before".
+  row.classList.toggle("is-seen", Boolean(state.seen && !state.unavailable));
+  setText(row.querySelector(".row-live")!, row.classList.contains("is-live") ? "已开播" : state.unavailable ? "无法播放" : state.seen ? "曾放出画面" : "");
   renderSaveButton(row.querySelector<HTMLButtonElement>(".row-save")!, state.saved, row.dataset.sourceName!);
 }
 

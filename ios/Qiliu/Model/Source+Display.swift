@@ -14,6 +14,7 @@ extension Source {
   }
 
   var platformName: String {
+    if id.hasPrefix("customTV:") { return "自定义频道" }
     if id.hasPrefix("https://live.bilibili.com/") { return "Bilibili" }
     if id.hasPrefix("https://www.huya.com/") { return "虎牙" }
     if id.hasPrefix("https://www.douyu.com/") { return "斗鱼" }

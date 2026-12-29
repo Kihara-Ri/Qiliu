@@ -17,6 +17,10 @@ struct GeneralSettingsPane: View {
       }
 
       SettingCard {
+        LiveAlertSettings()
+      }
+
+      SettingCard {
         Toggle(isOn: $model.resume) {
           VStack(alignment: .leading, spacing: 2) {
             Text("启动时继续播放").font(.subheadline.weight(.semibold))

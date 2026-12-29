@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
+<key>QiliuNotifyDefaultURL</key><string>$(QILIU_NOTIFY_URL)</string>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>io.github.kiharari.Qiliu.live</string><key>CFBundleURLSchemes</key><array><string>qiliu</string></array></dict></array>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsArbitraryLoadsForMedia</key><true/></dict>
 <key>NSSupportsLiveActivities</key><true/>
-<key>UIBackgroundModes</key><array><string>audio</string></array>
+<key>UIBackgroundModes</key><array><string>audio</string><string>fetch</string></array>
+<key>BGTaskSchedulerPermittedIdentifiers</key><array><string>io.github.kiharari.Qiliu.live-refresh</string></array>
 <key>UISupportedInterfaceOrientations</key><array>
 <string>UIInterfaceOrientationPortrait</string>
 <string>UIInterfaceOrientationLandscapeLeft</string>

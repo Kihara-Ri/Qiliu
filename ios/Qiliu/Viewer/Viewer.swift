@@ -6,6 +6,7 @@ import SwiftUI
 /// 具体控件在 Components/ 下，各自一个文件。
 struct Viewer: View {
   @EnvironmentObject var model: Playback
+  @EnvironmentObject var liveAlerts: LiveNotificationMonitor
   @Environment(\.accessibilityReduceMotion) var reduced
   @Environment(\.scenePhase) var scenePhase
   @State var listOpen = false
@@ -32,10 +33,16 @@ struct Viewer: View {
   @State var input = ""
   @State var error = ""
   @State var anchorHits = [AnchorHit]()
+  @State var anchorFailures = [String]()
+  @State var anchorRetry = 0
   @State var searchingAnchors = false
   /// 电视目录与筛选放在根视图，旋转切换布局时不重新加载。
   @State var channels = [Source]()
   @State var filters = ChannelFilters()
+  @State var tvPage = TVDirectoryPage.home
+  /// 竖屏上拉展开的进度；画面层和布局都按它取值。
+  @State var collapse = PlayerCollapse()
+  @Environment(\.accessibilityVoiceOverEnabled) var voiceOver
   @FocusState var editing: Bool
 
   func revealList(_ visible: Bool) {
@@ -54,6 +61,10 @@ struct Viewer: View {
     }
   }
 
+  func restorePlayer() {
+    withAnimation(CollapseDrag.animation(reduced: reduced)) { collapse.set(collapsed: false) }
+  }
+
   func wakeHud() {
     activity += 1
   }
@@ -63,12 +74,21 @@ struct Viewer: View {
       let isPad = UIDevice.current.userInterfaceIdiom == .pad
       let phonePortrait = !isPad && geo.size.height > geo.size.width
 
+      let playerCollapse = phonePortrait && model.current != nil ? collapse : PlayerCollapse()
+
       ZStack(alignment: .top) {
         Color.black.ignoresSafeArea()
 
+        if playerCollapse.progress > 0 {
+          // 迷你条底色垫在画面层下面，缩小后的画面才不会被盖住。
+          palette.panel
+            .frame(height: playerCollapse.stageHeight(full: geo.size.width * 9 / 16))
+            .opacity(Double(playerCollapse.progress))
+        }
+
         // Single persistent video layer across portrait/landscape — zero black flash or PiP teardown on rotation.
         if model.current != nil {
-          Video(player: model.player, fillScreen: !phonePortrait && fillScreen)
+          Video(player: model.player, fillScreen: !phonePortrait && fillScreen, onReadyChanged: model.updateDisplayReadiness)
             .frame(
               width: phonePortrait ? geo.size.width : nil,
               height: phonePortrait ? geo.size.width * 9 / 16 : nil
@@ -79,6 +99,8 @@ struct Viewer: View {
             )
             .ignoresSafeArea(edges: phonePortrait ? [] : .all)
             .clipped()
+            .scaleEffect(playerCollapse.videoScale(width: geo.size.width), anchor: .topLeading)
+            .offset(playerCollapse.videoOffset)
             .accessibilityHidden(listOpen || settingsOpen)
         }
 
@@ -134,6 +156,11 @@ struct Viewer: View {
           onDone: { settingsOpen = false }
         )
         .preferredColorScheme(.dark)
+      }
+      .sheet(isPresented: $model.diagnosticsOpen) {
+        PlaybackDiagnosticsSheet()
+          .preferredColorScheme(.dark)
+          .environment(\.qiliuPalette, palette)
       }
       .background {
         if !editing {
@@ -196,12 +223,33 @@ struct Viewer: View {
       }
       .onChange(of: model.current?.id) { _, _ in
         statsOpen = false
+        restorePlayer()
+      }
+      .onChange(of: editing) { _, focused in
+        // 键盘弹出时让列表占满，结果才看得见。
+        if focused && phonePortrait && model.current != nil {
+          withAnimation(CollapseDrag.animation(reduced: reduced)) { collapse.set(collapsed: true) }
+        }
       }
       .onChange(of: ice) { _, _ in
         model.syncPresence()
       }
+      .task(id: "\(scenePhase)-\(liveAlerts.revision)") {
+        guard scenePhase == .active else { return }
+        await liveAlerts.refreshAuthorization()
+        while (liveAlerts.configured || liveAlerts.remotePaired) && !Task.isCancelled {
+          if liveAlerts.remotePaired { await Task { await liveAlerts.syncRemote() }.value }
+          else { await liveAlerts.poll() }
+          do { try await Task.sleep(for: .seconds(liveAlerts.remotePaired ? 60 : 90)) } catch { return }
+        }
+      }
+      .onOpenURL { liveAlerts.openNotificationURL($0) }
+      .task(id: liveAlerts.pendingRoom) {
+        if let source = liveAlerts.consumeRoom() { play(source) }
+      }
       .onChange(of: scenePhase) { _, phase in
         if phase == .background {
+          liveAlerts.scheduleBackground()
           UIApplication.shared.isIdleTimerDisabled = false
           if model.current == nil || model.isPaused || model.failed {
             LivePresence.shared.clear()
@@ -228,26 +276,40 @@ struct Viewer: View {
       }
       .onChange(of: phonePortrait) { _, isPortrait in
         if isPortrait { listOpen = false }
+        collapse.set(collapsed: false)
       }
-      .task(id: input) {
+      .task(id: "\(input)|\(anchorRetry)") {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty,
           !trimmed.contains("://"),
           (try? Source.parse(trimmed)) == nil
         else {
           anchorHits = []
+          anchorFailures = []
           searchingAnchors = false
           return
         }
         searchingAnchors = true
+        anchorHits = []
+        anchorFailures = []
         do {
           try await Task.sleep(for: .milliseconds(350))
         } catch {
           return
         }
-        let hits = await AnchorSearch.search(trimmed)
+        #if DEBUG
+          if ProcessInfo.processInfo.arguments.contains("-uiTest"),
+            ProcessInfo.processInfo.arguments.contains("-tvNavigationFixture") {
+            anchorHits = []
+            anchorFailures = []
+            searchingAnchors = false
+            return
+          }
+        #endif
+        let result = await AnchorSearch.search(trimmed)
         if !Task.isCancelled {
-          anchorHits = hits
+          anchorHits = result.hits
+          anchorFailures = result.unavailablePlatforms
           searchingAnchors = false
         }
       }
@@ -274,17 +336,18 @@ struct Viewer: View {
     )
   }
 
-  func channelBrowser(mounted: Bool) -> some View {
+  func channelBrowser(mounted: Bool, unified: Bool = false) -> some View {
     ChannelBrowser(
-      input: $input, error: $error, listTab: $listTab, channels: $channels, filters: $filters,
-      focus: $editing, mounted: mounted, anchorHits: anchorHits, searchingAnchors: searchingAnchors,
-      onSubmit: submit, onPlay: play, onPlayHit: playSearchResult)
+      input: $input, error: $error, listTab: $listTab, channels: $channels, filters: $filters, tvPage: $tvPage,
+      focus: $editing, mounted: mounted, anchorHits: anchorHits, anchorFailures: anchorFailures, searchingAnchors: searchingAnchors,
+      onRetrySearch: { anchorRetry += 1 },
+      onSubmit: submit, onPlay: play, onPlayHit: playSearchResult, unified: unified)
   }
 
   var lobby: some View {
     LobbyView(
-      input: $input, error: $error, focus: $editing, anchorHits: anchorHits,
-      searchingAnchors: searchingAnchors, onSubmit: submit, onPlay: play, onPlayHit: playSearchResult,
+      input: $input, error: $error, channels: $channels, focus: $editing, anchorHits: anchorHits,
+      anchorFailures: anchorFailures, searchingAnchors: searchingAnchors, onRetrySearch: { anchorRetry += 1 }, onSubmit: submit, onPlay: play, onPlayHit: playSearchResult,
       onShowAll: { tab in
         listTab = tab
         revealList(true)
@@ -295,12 +358,14 @@ struct Viewer: View {
 
   func play(_ source: Source) {
     model.play(source)
+    restorePlayer()
     revealList(false)
   }
 
   /// 从主播搜索结果起播：同时清掉关键词和结果。
   func playSearchResult(_ source: Source) {
     model.play(source)
+    restorePlayer()
     input = ""
     anchorHits = []
     revealList(false)
@@ -336,6 +401,7 @@ struct Viewer: View {
       input = ""
       anchorHits = []
       model.play(source)
+      restorePlayer()
       revealList(false)
       return
     }
