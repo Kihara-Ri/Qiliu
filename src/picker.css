@@ -102,20 +102,22 @@ html[data-platform="windows"] .app-shell { --mini-left: 16px }
   .settings-panel, .mini-bar, #live-video, .live-video { transition: none }
 }
 
-/* The control bar sits on the picture: a thin, barely tinted surface and no blur, so what is behind stays
-   readable. The solid icons carry their own shadow instead. */
+/* The control bar sits on the picture: a small capsule, dark enough to read over a bright scene (the same
+   62% as the phone's HUDSurface) and without blur. The quality and line rulers share its surface. */
+.hud { --bar-surface: rgb(18 19 21 / 62%) }
 .hud .control-bar {
-  bottom: max(10px, env(safe-area-inset-bottom)); padding: 2px 4px; border-radius: 12px; box-shadow: none;
-  background: rgb(18 19 21 / 24%); border-color: rgb(255 255 255 / 20%);
+  bottom: max(10px, env(safe-area-inset-bottom)); padding: 3px 5px; border-radius: 999px; box-shadow: none;
+  background: var(--bar-surface); border-color: rgb(255 255 255 / 20%);
   text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
 }
 .hud .control-bar :is(.bi, .volume-icon, .fs-icon, .volume-slider) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 85%)) }
+.hud .control-bar :is(.hud-button, .stream-select) { border-radius: 999px }
 @media (pointer: fine) {
-  .hud .control-bar .hud-button { width: 34px; height: 34px; border-radius: 9px }
+  .hud .control-bar .hud-button { width: 34px; height: 34px }
   .hud .control-bar :is(.volume-slider, .stream-select) { height: 34px; min-height: 34px }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .hud .control-bar { background: rgb(18 19 21) }
+  .hud { --bar-surface: rgb(18 19 21) }
 }
 
 /* The data card carries more text than the bar, so its tint is a little stronger with a slight blur. */
@@ -142,7 +144,7 @@ html[data-platform="windows"] .app-shell { --mini-left: 16px }
 .hud .stream-select-menu[data-placement="top"].is-open { border-radius: 10px 10px 0 0; clip-path: none; transition: none }
 .hud .stream-select-menu[data-placement="top"] .stream-select-body {
   display: block; padding: 0; border: 1px solid rgb(255 255 255 / 20%); border-bottom: 0; border-radius: 10px 10px 0 0;
-  background: rgb(18 19 21 / 24%); box-shadow: none; text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
+  background: var(--bar-surface); box-shadow: none; text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
   -webkit-backdrop-filter: none; backdrop-filter: none; transition: transform 160ms cubic-bezier(0.4, 0, 1, 1);
 }
 .hud .stream-select-menu[data-placement="top"] .stream-select-body::before { display: none }
@@ -164,7 +166,7 @@ html[data-platform="windows"] .app-shell { --mini-left: 16px }
   .hud .stream-select-menu .stream-select-body, .hud .stream-select-menu .stream-select-list { transition: none !important }
 }
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .app-shell .stats-card, .hud .stream-select-menu[data-placement="top"] .stream-select-body {
+  .app-shell .stats-card {
     background: rgb(18 19 21); -webkit-backdrop-filter: none; backdrop-filter: none;
   }
 }
