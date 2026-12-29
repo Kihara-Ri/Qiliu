@@ -6,11 +6,14 @@ mod bilibili_auth;
 mod bilibili_danmaku;
 mod cctv;
 mod huya;
+mod huya_danmaku;
 mod douyu;
+mod douyu_danmaku;
 mod douyin;
 mod douyin_sign;
 mod danmaku;
 mod danmaku_feed;
+mod danmaku_socket;
 mod live_source;
 #[cfg(target_os = "macos")]
 mod macos_menu;
@@ -23,6 +26,7 @@ mod providers;
 mod search;
 mod stream;
 mod twitch;
+mod twitch_danmaku;
 
 use bilibili_auth::{BilibiliAuthStatus, BilibiliQrLogin, BilibiliQrPoll};
 use providers::{source_platform, LiveClients, ResolveRequest, SourcePlatform};

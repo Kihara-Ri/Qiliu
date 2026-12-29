@@ -21,6 +21,13 @@ interface DanmakuActions {
   closeList(): void;
 }
 
+const PLATFORMS = ["bilibili", "huya", "douyu", "twitch"];
+
+/** The platforms whose chat the desktop app can receive. */
+export function hasDanmaku(platform: string): boolean {
+  return PLATFORMS.includes(platform);
+}
+
 export function minuteLabel(ageSeconds: number): string {
   const minutes = Math.floor(ageSeconds / 60);
   return minutes < 1 ? "刚刚" : `${minutes} 分钟前`;
@@ -161,7 +168,7 @@ export function setupDanmaku(app: HTMLElement, video: HTMLVideoElement, actions:
   }
 
   return {
-    /** The Bilibili room on screen, or null when there is nothing to listen to. */
+    /** The room on screen, or null when there is nothing to listen to. */
     watch(source: string | null): void {
       room = source;
       sync();

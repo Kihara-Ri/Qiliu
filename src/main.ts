@@ -9,7 +9,7 @@ import { setupFloatingControls } from "./floating-controls";
 import { PlaybackSupervisor } from "./playback-supervisor";
 import type { NormalizedSource } from "./source-library";
 import { setupBilibiliAccount } from "./ui/bilibili-account";
-import { setupDanmaku } from "./ui/danmaku";
+import { hasDanmaku, setupDanmaku } from "./ui/danmaku";
 import { element } from "./ui/dom";
 import { setupHud } from "./ui/hud";
 import { createPlaybackView, type SourcePreview } from "./ui/playback-view";
@@ -53,7 +53,7 @@ const supervisor = new PlaybackSupervisor(video, state => {
   view.renderPlaybackState(state, sources.current);
   if (state.phase === "playing") {
     sources.notePicture(video);
-    danmaku.watch(sources.current?.platform === "bilibili" ? sources.current.source : null);
+    danmaku.watch(sources.current && hasDanmaku(sources.current.platform) ? sources.current.source : null);
   } else if (state.phase === "offline") danmaku.watch(null);
   sources.notePlayback(state);
 }, stats => {

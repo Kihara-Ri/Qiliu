@@ -33,7 +33,28 @@
 ## 重新运行
 
 ```bash
-QILIU_DANMAKU_ROOMS=房间号,房间号 QILIU_DANMAKU_SECONDS=60 cargo test --manifest-path src-tauri/Cargo.toml receives_live_rooms -- --ignored --nocapture
+QILIU_DANMAKU_ROOMS=直播间链接,链接 QILIU_DANMAKU_SECONDS=60 cargo test --manifest-path src-tauri/Cargo.toml receives_live_rooms -- --ignored --nocapture
 ```
 
 加上 `QILIU_DANMAKU_DUMP=目录` 会保存弹幕文字（不含用户名），之后可用 `replays_a_recording` 离线调整过滤规则。
+
+## 扩展到其他平台（2026-12-30）
+
+通用的连接与重连在 `danmaku_socket.rs`，各平台协议在 `*_danmaku.rs`。每个直播间接收 90–100 秒：
+
+| 直播间 | 收到 | 说明 |
+| --- | --- | --- |
+| 虎牙 998 | 126–192 条 | 抽奖口令由平台代发，发送者 ID 为 0，现已过滤 |
+| 虎牙 60066 | 213 条 | 同上 |
+| 斗鱼 36252 / 9999 | 122 / 3 条 | 服务器只支持 RSA 密钥交换，桌面端改用系统 TLS |
+| Twitch 两个日语频道 | 135 / 124 条 | 未开播的频道连得上但没有消息 |
+| Bilibili 5050 | 124–192 条 | 改用通用连接后复测 |
+
+没有做长时间连接测试，也没有与网页端逐条比对。
+
+抖音未接入：`webcast/im/fetch` 带现有的 `a_bogus` 签名返回 200 和空内容。网页端的弹幕连接另需其混淆脚本生成的签名，本项目没有引入。
+
+抽奖过滤的依据：
+
+- 虎牙：采样的 860 条里，54 条抽奖口令的发送者 ID 都是 0（昵称“系统消息”），其余弹幕没有 0。
+- 斗鱼：弹幕报文没有区别字段，改为查询 `member/lottery/activity_info`，在结束时间前过滤其中的口令。礼物抽奖没有口令。其他形式的刷屏活动查不到，只会按重复内容合并。

@@ -253,8 +253,8 @@ fn parse_u32(value: Option<String>) -> u32 {
 }
 
 #[derive(Default)]
-struct TarsWriter {
-    bytes: Vec<u8>,
+pub(crate) struct TarsWriter {
+    pub(crate) bytes: Vec<u8>,
 }
 
 impl TarsWriter {
@@ -267,7 +267,7 @@ impl TarsWriter {
         }
     }
 
-    fn write_integer(&mut self, value: i64, tag: u8) {
+    pub(crate) fn write_integer(&mut self, value: i64, tag: u8) {
         if value == 0 {
             self.write_head(TYPE_ZERO, tag);
         } else if let Ok(value) = i8::try_from(value) {
@@ -285,7 +285,7 @@ impl TarsWriter {
         }
     }
 
-    fn write_string(&mut self, value: &str, tag: u8) {
+    pub(crate) fn write_string(&mut self, value: &str, tag: u8) {
         let bytes = value.as_bytes();
         if bytes.len() <= u8::MAX as usize {
             self.write_head(TYPE_STRING1, tag);
@@ -298,7 +298,7 @@ impl TarsWriter {
         self.bytes.extend_from_slice(bytes);
     }
 
-    fn write_bytes(&mut self, value: &[u8], tag: u8) {
+    pub(crate) fn write_bytes(&mut self, value: &[u8], tag: u8) {
         self.write_head(TYPE_SIMPLE_LIST, tag);
         self.write_head(TYPE_BYTE, 0);
         self.write_integer(value.len() as i64, 0);
@@ -317,8 +317,7 @@ impl TarsWriter {
         self.write_bytes(value, 1);
     }
 
-    #[cfg(test)]
-    fn write_list<F>(&mut self, tag: u8, len: usize, write_items: F)
+    pub(crate) fn write_list<F>(&mut self, tag: u8, len: usize, write_items: F)
     where
         F: FnOnce(&mut Self),
     {
@@ -327,7 +326,7 @@ impl TarsWriter {
         write_items(self);
     }
 
-    fn write_struct<F>(&mut self, tag: u8, write_fields: F)
+    pub(crate) fn write_struct<F>(&mut self, tag: u8, write_fields: F)
     where
         F: FnOnce(&mut Self),
     {
@@ -343,13 +342,13 @@ struct TarsHead {
     field_type: u8,
 }
 
-struct TarsReader<'a> {
+pub(crate) struct TarsReader<'a> {
     bytes: &'a [u8],
     position: usize,
 }
 
 impl<'a> TarsReader<'a> {
-    fn new(bytes: &'a [u8]) -> Self {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
         Self { bytes, position: 0 }
     }
 
@@ -434,7 +433,7 @@ impl<'a> TarsReader<'a> {
         }
     }
 
-    fn read_integer(&mut self, tag: u8) -> Result<Option<i64>, String> {
+    pub(crate) fn read_integer(&mut self, tag: u8) -> Result<Option<i64>, String> {
         if !self.skip_to_tag(tag)? {
             return Ok(None);
         }
@@ -458,7 +457,7 @@ impl<'a> TarsReader<'a> {
         }
     }
 
-    fn read_string(&mut self, tag: u8) -> Result<Option<String>, String> {
+    pub(crate) fn read_string(&mut self, tag: u8) -> Result<Option<String>, String> {
         if !self.skip_to_tag(tag)? {
             return Ok(None);
         }
@@ -474,7 +473,7 @@ impl<'a> TarsReader<'a> {
         Ok(Some(value.to_string()))
     }
 
-    fn read_bytes(&mut self, tag: u8) -> Result<Option<&'a [u8]>, String> {
+    pub(crate) fn read_bytes(&mut self, tag: u8) -> Result<Option<&'a [u8]>, String> {
         if !self.skip_to_tag(tag)? {
             return Ok(None);
         }
@@ -490,7 +489,7 @@ impl<'a> TarsReader<'a> {
         Ok(Some(self.take(len)?))
     }
 
-    fn read_list_len(&mut self, tag: u8) -> Result<Option<usize>, String> {
+    pub(crate) fn read_list_len(&mut self, tag: u8) -> Result<Option<usize>, String> {
         if !self.skip_to_tag(tag)? {
             return Ok(None);
         }
@@ -505,7 +504,7 @@ impl<'a> TarsReader<'a> {
         Ok(Some(len))
     }
 
-    fn read_struct_begin(&mut self, tag: u8) -> Result<(), String> {
+    pub(crate) fn read_struct_begin(&mut self, tag: u8) -> Result<(), String> {
         if !self.skip_to_tag(tag)? {
             return Err("虎牙回放响应缺少结构字段".to_string());
         }
@@ -516,7 +515,7 @@ impl<'a> TarsReader<'a> {
         Ok(())
     }
 
-    fn finish_struct(&mut self) -> Result<(), String> {
+    pub(crate) fn finish_struct(&mut self) -> Result<(), String> {
         loop {
             let head = self.read_head()?;
             if head.field_type == TYPE_STRUCT_END {

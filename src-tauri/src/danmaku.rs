@@ -52,14 +52,25 @@ pub struct Digest {
     current: Vec<Line>,
     slice_start: Option<Instant>,
     next_id: u64,
+    /// 正在进行的抽奖口令。
+    muted: Option<String>,
 }
 
 impl Digest {
+    /// 抽奖口令往往在刷屏之后才查得到，所以连已经记下的一起去掉。`None` 表示抽奖结束。
+    pub fn mute(&mut self, password: Option<&str>) {
+        self.muted = password.map(merge_key).filter(|key| !key.is_empty());
+        if let Some(muted) = &self.muted {
+            self.settled.retain(|line| &line.key != muted);
+            self.current.retain(|line| &line.key != muted);
+        }
+    }
+
     /// 返回 `false` 表示这条被当作噪声丢弃。
     pub fn push(&mut self, message: &ChatMessage, now: Instant) -> bool {
         self.settle(now);
         let key = merge_key(&message.text);
-        if key.is_empty() || message.automatic {
+        if key.is_empty() || message.automatic || self.muted.as_ref() == Some(&key) {
             return false;
         }
         let existing = self
@@ -227,6 +238,20 @@ mod tests {
         let lottery = ChatMessage { automatic: true, ..say("抽奖口令") };
         assert!(!digest.push(&lottery, now));
         assert!(digest.push(&say("？？？"), now));
+    }
+
+    #[test]
+    fn removes_a_lottery_password_already_collected_until_the_lottery_ends() {
+        let now = Instant::now();
+        let mut digest = Digest::default();
+        for text in ["好运来", "晚上好", "好运来！"] {
+            digest.push(&say(text), now);
+        }
+        digest.mute(Some("好运来"));
+        assert!(!digest.push(&say("好运来"), now));
+        assert_eq!(texts(&mut digest, now), ["晚上好"]);
+        digest.mute(None);
+        assert!(digest.push(&say("好运来"), now));
     }
 
     #[test]
