@@ -83,7 +83,7 @@
 #panel-settings[inert] { transform: translate3d(100%, 0, 0) }
 
 /* ---------- Search ---------- */
-.panel-top { display: flex; flex: none; align-items: center; gap: 4px; padding: var(--panel-inset-top) 124px 0 16px }
+.panel-top { display: flex; flex: none; align-items: center; gap: 4px; padding: var(--panel-inset-top) 124px 8px 16px }
 .panel-search { position: relative; flex: 1; min-width: 0 }
 .panel-search > .bi { position: absolute; left: 13px; top: 15px; font-size: 14px; color: var(--muted); pointer-events: none }
 #panel-search {
@@ -103,12 +103,6 @@
 .row-save.is-saved { color: var(--muted) }
 
 /* ---------- Lists ---------- */
-.panel-tabs { display: flex; flex: none; gap: 22px; padding: 4px 20px 0 }
-.panel-tabs button { position: relative; min-height: 44px; padding: 0; color: var(--muted); font-size: 15px }
-.panel-tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600 }
-.panel-tabs button[aria-selected="true"]::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 5px; height: 2px; border-radius: 1px; background: currentColor;
-}
 /* Lists stay in layout while hidden, so each keeps its scroll position. */
 .panel-lists { display: grid; flex: 1; min-height: 0; grid-template: minmax(0, 1fr) / minmax(0, 1fr) }
 .panel-list {
@@ -116,7 +110,6 @@
   scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 22%) transparent;
 }
 .panel-list[inert], .is-searching .panel-list:not(#search-results) { visibility: hidden }
-.is-searching .panel-tabs { display: none }
 .is-searching #search-results { padding-top: 6px }
 .list-heading { margin: 0; padding: 10px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 400 }
 .source-row { display: flex; align-items: center; border-radius: 10px }

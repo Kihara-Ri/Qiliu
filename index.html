@@ -148,6 +148,14 @@
         </dl>
       </section>
 
+      <div class="mini-bar" id="mini-bar" inert>
+        <button class="mini-restore" id="mini-restore" type="button" aria-label="收起选台页，回到画面">
+          <span class="mini-picture" aria-hidden="true"></span>
+          <span class="mini-copy"><b id="mini-title">未在播放</b><span id="mini-state"></span></span>
+        </button>
+        <button class="mini-button" id="mini-play" type="button" aria-label="暂停或继续"><i class="bi bi-pause-fill" aria-hidden="true"></i></button>
+      </div>
+
       <aside class="settings-panel" id="settings-panel" aria-label="选台面板" aria-hidden="true">
         <section class="panel-layer" id="panel-watch">
           <div class="panel-top">
@@ -160,14 +168,30 @@
             <button class="panel-pin" id="panel-pin" type="button" aria-label="固定面板" aria-pressed="false"><i class="bi bi-pin-angle" aria-hidden="true"></i></button>
           </div>
 
-          <nav class="panel-tabs" id="panel-tabs" role="tablist" aria-label="选台">
-            <button id="panel-tab-favorites" type="button" role="tab" aria-selected="true" aria-controls="favorites-list" data-panel-list="favorites">收藏</button>
-            <button id="panel-tab-iptv" type="button" role="tab" tabindex="-1" aria-selected="false" aria-controls="panel-view-iptv" data-panel-list="iptv">电视</button>
-          </nav>
-
           <div class="panel-lists">
-            <div class="panel-list tile-grid" id="favorites-list" role="tabpanel" aria-labelledby="panel-tab-favorites"></div>
-            <div class="panel-list" id="panel-view-iptv" role="tabpanel" aria-labelledby="panel-tab-iptv" inert>
+            <div class="panel-list" id="panel-view-home">
+              <section aria-labelledby="strip-title">
+                <div class="section-head">
+                  <h3 id="strip-title">收藏</h3>
+                  <button id="favorites-all" type="button" aria-label="全部收藏">全部 <i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                </div>
+                <div class="favorite-strip" id="favorite-strip"></div>
+              </section>
+              <section aria-labelledby="tv-title">
+                <div class="section-head">
+                  <h3 id="tv-title">常用</h3>
+                  <div class="region-tags" role="group" aria-label="常用地区">
+                    <button type="button" data-region="CN" aria-label="中国">CN</button>
+                    <button type="button" data-region="JP" aria-label="日本">JP</button>
+                  </div>
+                  <button id="tv-all" type="button">全部频道 <i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                </div>
+                <div class="channel-grid" id="tv-common"></div>
+              </section>
+              <p class="grid-legend">绿点：本机曾放出过画面。指向台标可收藏。</p>
+            </div>
+            <div class="panel-list" id="panel-view-iptv" inert>
+              <button class="list-back" id="iptv-back" type="button"><i class="bi bi-chevron-left" aria-hidden="true"></i> 返回</button>
               <div class="iptv-filters">
                 <button type="button" class="filter-select" id="iptv-country" aria-label="国家或地区">全部地区</button>
                 <button type="button" class="filter-select" id="iptv-language" aria-label="语言">全部语言</button>
@@ -178,11 +202,17 @@
                 <button id="iptv-refresh" type="button">刷新目录</button>
               </div>
               <output id="iptv-status" class="iptv-status" role="status"></output>
-              <div class="tile-grid" id="iptv-list" aria-busy="false"></div>
+              <div class="channel-grid" id="iptv-list" aria-busy="false"></div>
               <div id="iptv-end" aria-hidden="true"></div>
+            </div>
+            <div class="panel-list" id="panel-view-favorites" inert>
+              <button class="list-back" id="favorites-back" type="button"><i class="bi bi-chevron-left" aria-hidden="true"></i> 返回</button>
+              <div id="favorites-list"></div>
             </div>
             <div class="panel-list" id="search-results" role="region" aria-label="搜索结果" inert></div>
           </div>
+
+          <button class="panel-expand" id="panel-expand" type="button" aria-label="展开选台页" aria-pressed="false" title="展开选台页 (E)"></button>
 
           <div class="panel-notice" id="panel-notice" role="status" inert><span id="panel-notice-text"></span><button id="panel-notice-undo" type="button" hidden>撤销</button></div>
         </section>

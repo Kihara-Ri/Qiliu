@@ -1,0 +1,170 @@
+/* The picker page: saved rooms as a line of faces, channels as a logo grid, and the expanded layout.
+   Both are the ordinary source rows, only laid out differently. */
+.section-head { display: flex; min-height: 36px; padding: 0 8px; align-items: center; justify-content: space-between; gap: 12px }
+.section-head h3 { margin: 0; font-size: 14px; font-weight: 600 }
+.section-head > button, .list-back { display: inline-flex; min-height: 32px; padding: 0 4px; align-items: center; gap: 4px; color: var(--muted); font-size: 12px }
+.section-head > button:hover, .list-back:hover { color: var(--ink) }
+.settings-panel .section-head .bi, .settings-panel .list-back .bi { font-size: 11px }
+.list-back { min-height: 40px; margin: 0 4px }
+.region-tags { display: flex; flex: 1; gap: 6px }
+.settings-panel .region-tags button {
+  min-width: 40px; height: 28px; padding: 0 10px; border-radius: 999px; background: var(--fill);
+  font: 600 12px/1 ui-monospace, monospace;
+}
+.settings-panel .region-tags button:hover { background: var(--fill-strong) }
+
+.favorite-strip { display: flex; gap: 4px; padding: 4px 4px 8px; overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain }
+.strip-empty { flex: 1; padding: 8px 4px }
+:is(.favorite-strip, .channel-grid) .source-row { position: relative; min-width: 0 }
+:is(.favorite-strip, .channel-grid) .row-play { flex-direction: column; min-width: 0; gap: 5px; text-align: center }
+:is(.favorite-strip, .channel-grid) :is(.row-detail, .row-status) { display: none }
+:is(.favorite-strip, .channel-grid) .row-copy { flex: none; width: 100%; min-width: 0 }
+/* Right-click is not discoverable: the bookmark appears on the tile that is pointed at or focused. */
+:is(.favorite-strip, .channel-grid) .row-save {
+  position: absolute; top: 0; right: 0; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--panel-raised); opacity: 0;
+}
+.settings-panel :is(.favorite-strip, .channel-grid) .row-save .bi { font-size: 12px }
+:is(.favorite-strip, .channel-grid) .source-row:hover .row-save,
+:is(.favorite-strip, .channel-grid) .row-save:focus-visible { opacity: 1 }
+@media (hover: none) { :is(.favorite-strip, .channel-grid) .row-save { opacity: 1 } }
+
+.favorite-strip .source-row { flex: none; width: 68px }
+.favorite-strip .source-row.is-current { background: none }
+.favorite-strip .row-play { width: 100%; min-height: 80px; padding: 4px 2px }
+.favorite-strip .row-face { width: 48px; height: 48px }
+.favorite-strip .row-face::after { display: none }
+/* Green ring: live. Accent ring: on screen now. */
+.favorite-strip .is-live .row-face { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--live) }
+.favorite-strip .is-current .row-face { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--accent) }
+.favorite-strip .is-current .row-name { color: var(--accent) }
+.favorite-strip .row-name { font-size: 11px }
+
+.channel-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px }
+#panel-view-iptv .iptv-filters { padding-top: 0 }
+.panel-expanded .channel-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) }
+.channel-grid > .list-empty { grid-column: 1 / -1 }
+.channel-grid .row-play { width: 100%; min-height: 98px; padding: 8px 2px; justify-content: flex-start }
+.channel-grid .row-face { width: 52px; height: 52px; border-radius: 12px }
+.channel-grid .row-name { display: -webkit-box; min-height: 2.6em; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 11px; line-height: 1.3; overflow-wrap: anywhere }
+.channel-grid .is-current { background: var(--accent-soft) }
+.channel-grid .is-current .row-name { color: var(--accent); font-weight: 600 }
+.channel-grid .is-seen .row-face::after {
+  content: ""; position: absolute; top: -3px; right: -3px; width: 9px; height: 9px;
+  border: 2px solid var(--panel); border-radius: 50%; background: var(--live);
+}
+/* The reason takes the name's second line, so a greyed-out tile keeps the height of its neighbours. */
+.channel-grid .is-unavailable .row-name { min-height: 0; -webkit-line-clamp: 1 }
+.channel-grid .row-reason { font-size: 10px; line-height: 1.3; text-align: center }
+.grid-legend { margin: 0; padding: 14px 8px 4px; color: var(--quiet); font-size: 11px }
+
+/* ---------- Expanded page with a mini player ---------- */
+/* A grabber on the panel's edge: pull the page over the picture, or give the picture back. */
+.settings-panel .panel-expand { position: absolute; top: 50%; left: 0; z-index: 1; width: 12px; height: 96px; padding: 0; transform: translateY(-50%) }
+.panel-expand::before {
+  content: ""; position: absolute; top: 24px; bottom: 24px; left: 4px; width: 4px; border-radius: 2px;
+  background: rgb(255 255 255 / 28%); transition: top 160ms ease, bottom 160ms ease, background 160ms ease;
+}
+.panel-expand:is(:hover, :focus-visible)::before { top: 12px; bottom: 12px; background: rgb(255 255 255 / 62%) }
+.app-shell { --mini-height: 104px; --mini-top: 24px; --mini-left: 88px }
+html[data-platform="windows"] .app-shell { --mini-left: 16px }
+.mini-bar {
+  position: fixed; inset: 0 0 auto; z-index: 4; display: flex; height: var(--mini-height); padding: var(--mini-top) 190px 8px var(--mini-left);
+  align-items: center; gap: 8px; background: var(--ground, #121316); color: #f4f2ef;
+  opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s 200ms; -webkit-app-region: no-drag;
+}
+.panel-expanded .mini-bar { opacity: 1; visibility: visible; transition-delay: 0s }
+.mini-bar button { border: 0; background: none; color: inherit; cursor: pointer }
+.mini-restore { display: flex; flex: 1; min-width: 0; height: 72px; padding: 0; align-items: center; gap: 14px; text-align: left }
+.mini-picture { flex: none; width: 128px; height: 72px; border-radius: 8px }
+.mini-copy { display: grid; min-width: 0; gap: 3px }
+.mini-copy b, .mini-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.mini-copy b { font-size: 14px; font-weight: 600 }
+.mini-copy span { color: #b4b3b1; font-size: 12px }
+.mini-button { display: grid; flex: none; width: 44px; height: 44px; padding: 0; place-items: center; border-radius: 50% }
+.mini-button:hover { background: rgb(255 255 255 / 13%) }
+.mini-button[hidden] { display: none }
+.mini-button .bi { font: normal 20px/1 "Bootstrap Icons" }
+
+.settings-panel { transition: transform 420ms var(--ease-toggle), top 420ms var(--ease-toggle), width 420ms var(--ease-toggle) }
+.panel-expanded .settings-panel { top: var(--mini-height); width: 100%; background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none }
+.panel-expanded .settings-panel .panel-top { padding-top: 10px; padding-right: 16px }
+/* The picture stays the same element and only shrinks into the bar, so playback never restarts. */
+#live-video, .live-video { transition: top 420ms var(--ease-toggle), left 420ms var(--ease-toggle), width 420ms var(--ease-toggle), height 420ms var(--ease-toggle) }
+.app-shell.panel-expanded.settings-open :is(#live-video, .live-video) {
+  inset: auto; top: calc(var(--mini-top) + (var(--mini-height) - var(--mini-top) - 8px - 72px) / 2); left: var(--mini-left);
+  z-index: 5; width: 128px; height: 72px; border-radius: 8px; object-position: center; pointer-events: none;
+}
+.panel-expanded :is(.hud, .stats-card, .playback-notice, .lobby, .sound-unlock, .player-wash) { visibility: hidden }
+.panel-expanded .panel-pin { display: none }
+@media (max-width: 760px), (max-height: 540px) { .panel-expand { display: none } }
+@media (prefers-reduced-motion: reduce) {
+  .settings-panel, .mini-bar, #live-video, .live-video { transition: none }
+}
+
+/* The control bar sits on the picture: a thin, barely tinted surface and no blur, so what is behind stays
+   readable. The solid icons carry their own shadow instead. */
+.hud .control-bar {
+  bottom: max(10px, env(safe-area-inset-bottom)); padding: 2px 4px; border-radius: 12px; box-shadow: none;
+  background: rgb(18 19 21 / 24%); border-color: rgb(255 255 255 / 20%);
+  text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
+}
+.hud .control-bar :is(.bi, .volume-icon, .fs-icon, .volume-slider) { filter: drop-shadow(0 1px 2px rgb(0 0 0 / 85%)) }
+@media (pointer: fine) {
+  .hud .control-bar .hud-button { width: 34px; height: 34px; border-radius: 9px }
+  .hud .control-bar :is(.volume-slider, .stream-select) { height: 34px; min-height: 34px }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .hud .control-bar { background: rgb(18 19 21) }
+}
+
+/* The data card carries more text than the bar, so its tint is a little stronger with a slight blur. */
+.app-shell .stats-card {
+  border: 1px solid rgb(255 255 255 / 20%); border-radius: 12px; box-shadow: none;
+  background: rgb(18 19 21 / 56%); text-shadow: 0 1px 3px rgb(0 0 0 / 85%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+
+/* Quality and line menus are a tape measure pulled out of their button: same surface and edge as the bar,
+   joined to it, with the marks holding still while the top edge passes over them. */
+.hud .control-bar { border-color: transparent }
+.hud .control-bar::after {
+  content: ""; position: absolute; inset: -1px; border: 1px solid rgb(255 255 255 / 20%); border-radius: inherit;
+  pointer-events: none;
+}
+.hud .control-bar.has-ruler::after {
+  clip-path: polygon(0 0, var(--ruler-from) 0, var(--ruler-from) 2px, var(--ruler-to) 2px, var(--ruler-to) 0, 100% 0, 100% 100%, 0 100%);
+}
+.hud .stream-select::before { display: none }
+.hud .control-bar .stream-select[aria-expanded="true"] { background: rgb(255 255 255 / 12%); color: var(--ink) }
+
+.hud .stream-select-menu[data-placement="top"],
+.hud .stream-select-menu[data-placement="top"].is-open { border-radius: 10px 10px 0 0; clip-path: none; transition: none }
+.hud .stream-select-menu[data-placement="top"] .stream-select-body {
+  display: block; padding: 0; border: 1px solid rgb(255 255 255 / 20%); border-bottom: 0; border-radius: 10px 10px 0 0;
+  background: rgb(18 19 21 / 24%); box-shadow: none; text-shadow: 0 1px 3px rgb(0 0 0 / 90%);
+  -webkit-backdrop-filter: none; backdrop-filter: none; transition: transform 160ms cubic-bezier(0.4, 0, 1, 1);
+}
+.hud .stream-select-menu[data-placement="top"] .stream-select-body::before { display: none }
+.stream-select-list { display: grid; gap: 2px }
+.hud .stream-select-menu[data-placement="top"] .stream-select-list {
+  display: flex; flex-direction: column-reverse; padding: 3px 0; transform: translateY(-100%);
+  transition: transform 160ms cubic-bezier(0.4, 0, 1, 1);
+}
+.hud .stream-select-menu[data-placement="top"].is-open .stream-select-body { transform: translateY(0); transition: transform 220ms var(--ease-out) }
+.hud .stream-select-menu[data-placement="top"].is-open .stream-select-list { transform: translateY(0); transition: transform 220ms var(--ease-out) }
+.hud .stream-select-menu[data-placement="top"] button { min-height: 30px; padding: 5px 9px 5px 15px; border-radius: 0; justify-content: flex-start }
+.hud .stream-select-menu[data-placement="top"] button:not([aria-selected="true"])::before { background: rgb(255 255 255 / 62%) }
+.hud .stream-select-menu[data-placement="top"] button::before { width: 5px; box-shadow: 0 0 2px rgb(0 0 0 / 80%) }
+.hud .stream-select-menu[data-placement="top"] button:is(:hover, :focus-visible)::before { width: 11px }
+.hud .stream-select-menu[data-placement="top"] button[aria-selected="true"] { background: transparent; color: var(--ink) }
+.hud .stream-select-menu[data-placement="top"] button[aria-selected="true"]:is(:hover, :focus-visible) { background: var(--fill-strong) }
+.hud .stream-select-menu[data-placement="top"] button[aria-selected="true"]::before { width: 11px; height: 2px }
+@media (prefers-reduced-motion: reduce) {
+  .hud .stream-select-menu .stream-select-body, .hud .stream-select-menu .stream-select-list { transition: none !important }
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .app-shell .stats-card, .hud .stream-select-menu[data-placement="top"] .stream-select-body {
+    background: rgb(18 19 21); -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+}

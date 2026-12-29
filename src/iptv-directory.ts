@@ -22,6 +22,8 @@ export class IptvDirectory {
   private readonly country: StreamSelect;
   private readonly language: StreamSelect;
   private readonly category: StreamSelect;
+  /** A region chosen before the catalog arrived. */
+  private wantedRegion: string | null = null;
   private readonly summary = control("iptv-summary");
   private readonly status = control("iptv-status");
   private readonly list = control("iptv-list");
@@ -56,6 +58,30 @@ export class IptvDirectory {
     return this.catalog ? filterChannels(this.catalog.channels, { query }).map(channelItem) : [];
   }
 
+  /** Narrows the list to one region, or to none, with the other filters cleared. */
+  choose(region: string): void {
+    this.wantedRegion = region;
+    if (this.catalog) this.applyRegion();
+    else this.show();
+  }
+
+  /** The listed channels among these catalog ids, in the order asked for. */
+  find(ids: readonly string[]): SourceItem[] {
+    const channels = this.catalog?.channels ?? [];
+    return ids.flatMap(id => {
+      const channel = channels.find(other => `iptv:${other.id}` === id);
+      return channel ? [channelItem(channel)] : [];
+    });
+  }
+
+  private applyRegion(): void {
+    if (this.wantedRegion === null) return;
+    this.language.value = this.category.value = "";
+    this.country.value = this.wantedRegion;
+    this.wantedRegion = null;
+    this.render();
+  }
+
   private async load(refresh: boolean): Promise<void> {
     if (this.loading) return;
     this.loading = true;
@@ -71,6 +97,7 @@ export class IptvDirectory {
       this.fillFilter(this.category, "全部分类", this.catalog.channels.flatMap(c => c.categories), categories);
       this.status.textContent = this.catalog.warning || "";
       this.render();
+      this.applyRegion();
     } catch (error) {
       this.failure = String(error);
       this.status.textContent = this.failure;

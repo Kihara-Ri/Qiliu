@@ -1,7 +1,8 @@
 import { animatePanelDetails } from "../panel-motion";
 import { element, isPrimaryShortcut } from "./dom";
 
-type ListName = "favorites" | "iptv";
+/** The home page, the full saved list, or the whole channel directory. */
+type ListName = "home" | "favorites" | "iptv";
 
 const PIN_STORAGE_KEY = "qiliu.panel-pinned.v1";
 
@@ -12,6 +13,8 @@ interface PanelActions {
   focusLobbySearch(): void;
   showChannels(): void;
   refreshFavorites(): void;
+  togglePause(): void;
+  chooseRegion(region: string): void;
 }
 
 export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList, actions: PanelActions) {
@@ -24,18 +27,31 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
   const closePreferences = element<HTMLButtonElement>("close-preferences");
   const search = element<HTMLInputElement>("panel-search");
   const pin = element<HTMLButtonElement>("panel-pin");
-  const tabs = Array.from(settingsPanel.querySelectorAll<HTMLButtonElement>("[data-panel-list]"));
+  const home = element<HTMLElement>("panel-view-home");
+  const favoritesView = element<HTMLElement>("panel-view-favorites");
+  const allFavorites = element<HTMLButtonElement>("favorites-all");
+  const back = element<HTMLButtonElement>("favorites-back");
+  const directoryView = element<HTMLElement>("panel-view-iptv");
+  const allChannels = element<HTMLButtonElement>("tv-all");
+  const directoryBack = element<HTMLButtonElement>("iptv-back");
+  const expand = element<HTMLButtonElement>("panel-expand");
+  const miniBar = element<HTMLElement>("mini-bar");
+  const miniTitle = element<HTMLElement>("mini-title");
+  const miniState = element<HTMLElement>("mini-state");
+  const video = element<HTMLVideoElement>("live-video");
+  const miniPlay = element<HTMLButtonElement>("mini-play");
   // Small screens need the picture back after choosing; elsewhere people flip through channels.
   const compact = window.matchMedia("(max-width: 760px), (max-height: 540px)");
   const pinnable = window.matchMedia("(min-width: 960px) and (min-height: 541px)");
   let open = false;
   let preferencesOpen = false;
-  let activeList: ListName = "favorites";
+  let activeList: ListName = "home";
+  let expanded = false;
   let focusTimer: number | undefined;
 
   settingsPanel.inert = true;
   settingsBackdrop.inert = true;
-  showList("favorites");
+  showList("home");
   setPinned(localStorage.getItem(PIN_STORAGE_KEY) === "true");
   animatePanelDetails(settingsModal);
 
@@ -50,14 +66,39 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
     setPinned(pinned);
     localStorage.setItem(PIN_STORAGE_KEY, String(pinned));
   });
-  tabs.forEach((tab, index) => {
-    tab.addEventListener("click", () => showList(listOf(tab)));
-    tab.addEventListener("keydown", (event) => {
-      if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
-      event.preventDefault();
-      const step = event.key === "ArrowRight" ? 1 : -1;
-      showList(listOf(tabs[(index + step + tabs.length) % tabs.length]), true);
-    });
+  allFavorites.addEventListener("click", () => {
+    showList("favorites");
+    back.focus({ preventScroll: true });
+  });
+  back.addEventListener("click", () => {
+    showList("home");
+    allFavorites.focus({ preventScroll: true });
+  });
+  /** "" lists every region. */
+  function showRegion(region: string): void {
+    actions.chooseRegion(region);
+    showList("iptv");
+    directoryBack.focus({ preventScroll: true });
+  }
+  allChannels.addEventListener("click", () => showRegion(""));
+  for (const tag of settingsPanel.querySelectorAll<HTMLButtonElement>("[data-region]")) {
+    tag.addEventListener("click", () => showRegion(tag.dataset.region!));
+  }
+  directoryBack.addEventListener("click", () => {
+    showList("home");
+    allChannels.focus({ preventScroll: true });
+  });
+  expand.addEventListener("click", () => setExpanded(!expanded));
+  element("mini-restore").addEventListener("click", () => setExpanded(false));
+  miniPlay.addEventListener("click", () => actions.togglePause());
+  // The bar repeats what the title over the picture says; follow it rather than keep a second copy of the state.
+  new MutationObserver(describeMini).observe(element("now-title"), { subtree: true, childList: true, characterData: true, attributes: true });
+  for (const type of ["play", "pause"]) video.addEventListener(type, describeMini);
+  document.addEventListener("keydown", (event) => {
+    if (event.key.toLowerCase() !== "e" || event.metaKey || event.ctrlKey || event.altKey || event.repeat) return;
+    if (preferencesOpen || !open || (event.target instanceof Element && event.target.closest("input, textarea, select"))) return;
+    event.preventDefault();
+    setExpanded(!expanded);
   });
   app.addEventListener("click", (event) => {
     if (!open || isPinned() || !(event.target instanceof Element)) return;
@@ -91,6 +132,7 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
     listTrigger.setAttribute("aria-expanded", String(open));
     listTrigger.setAttribute("aria-label", open ? "关闭选台列表" : "打开选台列表");
     if (!open) {
+      setExpanded(false);
       actions.closeSelectors();
     } else {
       loadActiveList();
@@ -127,26 +169,40 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
     return pinnable.matches && app.classList.contains("panel-pinned");
   }
 
-  function showList(list: ListName, focusTab = false): void {
+  /** The panel takes the whole window and the picture shrinks into the bar above it. */
+  function setExpanded(next: boolean): void {
+    if (next === expanded || (next && compact.matches)) return;
+    expanded = next;
+    actions.closeSelectors();
+    if (!expanded && miniBar.contains(document.activeElement)) expand.focus({ preventScroll: true });
+    miniBar.inert = !expanded;
+    expand.setAttribute("aria-pressed", String(expanded));
+    expand.setAttribute("aria-label", expanded ? "收起选台页" : "展开选台页");
+    expand.title = expanded ? "收起选台页 (E)" : "展开选台页 (E)";
+    app.classList.toggle("panel-expanded", expanded);
+    if (expanded) describeMini();
+  }
+
+  function describeMini(): void {
+    const playing = actions.hasSource();
+    miniTitle.textContent = playing ? element("current-room-title").textContent : "未在播放";
+    miniState.textContent = playing ? element("current-room-state").textContent : "";
+    miniPlay.hidden = !playing;
+    miniPlay.querySelector("i")!.className = `bi ${video.paused ? "bi-play-fill" : "bi-pause-fill"}`;
+  }
+
+  function showList(list: ListName): void {
     activeList = list;
     settingsPanel.dataset.list = list;
-    for (const tab of tabs) {
-      const active = listOf(tab) === list;
-      tab.setAttribute("aria-selected", String(active));
-      tab.tabIndex = active ? 0 : -1;
-      element(tab.getAttribute("aria-controls")!).inert = !active;
-      if (active && focusTab) tab.focus();
-    }
+    home.inert = list !== "home";
+    favoritesView.inert = list !== "favorites";
+    directoryView.inert = list !== "iptv";
     if (open) loadActiveList();
   }
 
   function loadActiveList(): void {
-    if (activeList === "iptv") actions.showChannels();
-    else actions.refreshFavorites();
-  }
-
-  function listOf(tab: HTMLElement): ListName {
-    return tab.dataset.panelList as ListName;
+    if (activeList !== "favorites") actions.showChannels();
+    actions.refreshFavorites();
   }
 
   function openList(list: ListName): void {
@@ -157,17 +213,20 @@ export function setupWatchPanel(app: HTMLElement, coarsePointer: MediaQueryList,
   }
 
   return {
-    listTrigger, settingsTrigger, settingsPanel, settingsModal, setSettingsOpen, setPreferencesOpen, showList, openList,
+    listTrigger, settingsTrigger, settingsPanel, settingsModal, setSettingsOpen, setPreferencesOpen, openList,
     get open() { return open; },
     get preferencesOpen() { return preferencesOpen; },
     /** After choosing something to watch. */
     afterPlay(): void {
+      setExpanded(false);
       if (compact.matches || coarsePointer.matches) setSettingsOpen(false);
     },
-    /** Escape undoes one step at a time: settings modal, then search, then the list panel. */
+    /** Escape undoes one step at a time: settings, search, the full favorites list, the expanded page, the panel. */
     back(): void {
       if (preferencesOpen) setPreferencesOpen(false);
       else if (watchLayer.classList.contains("is-searching")) actions.clearSearch();
+      else if (activeList !== "home") showList("home");
+      else if (expanded) setExpanded(false);
       else setSettingsOpen(false);
     },
   };

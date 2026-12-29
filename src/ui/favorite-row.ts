@@ -20,6 +20,8 @@ export interface RowState {
   saved: boolean;
   /** Why this TV source cannot be played, otherwise empty. */
   unavailable?: string;
+  /** A television channel that has shown a picture on this device. */
+  seen?: boolean;
 }
 
 export interface RowActions {
@@ -108,7 +110,9 @@ export function updateSourceRow(row: HTMLElement, state: RowState): void {
   if (state.current) play.setAttribute("aria-current", "true");
   else play.removeAttribute("aria-current");
   setText(row.querySelector(".row-status")!, state.status);
-  setText(row.querySelector(".row-live")!, row.classList.contains("is-live") ? "已开播" : state.unavailable ? "无法播放" : "");
+  // A channel that is marked unplayable does not also carry the dot for "showed a picture before".
+  row.classList.toggle("is-seen", Boolean(state.seen && !state.unavailable));
+  setText(row.querySelector(".row-live")!, row.classList.contains("is-live") ? "已开播" : state.unavailable ? "无法播放" : state.seen ? "曾放出画面" : "");
   renderSaveButton(row.querySelector<HTMLButtonElement>(".row-save")!, state.saved, row.dataset.sourceName!);
 }
 

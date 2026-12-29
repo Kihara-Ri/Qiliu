@@ -10,8 +10,8 @@ export interface StreamSelectConfig {
   minWidth?: number;
 }
 
-const HOVER_CLOSE_DELAY_MS = 160;
-const CLOSE_ANIMATION_MS = 295;
+const HOVER_CLOSE_DELAY_MS = 150;
+const CLOSE_ANIMATION_MS = 170;
 
 /** App-styled single selection with ruler-like slide-out/retract transitions and optional hover trigger. */
 export class StreamSelect extends EventTarget {
@@ -20,6 +20,8 @@ export class StreamSelect extends EventTarget {
   private options: StreamSelectOption[] = [];
   private readonly menu = document.createElement("div");
   private readonly body = document.createElement("div");
+  // Held still while the body slides, so the top edge uncovers it like a tape measure.
+  private readonly list = document.createElement("div");
   private active = 0;
   private readonly name: string;
   private readonly hoverOpen: boolean;
@@ -44,6 +46,8 @@ export class StreamSelect extends EventTarget {
     this.name = trigger.getAttribute("aria-label") || "选项";
     this.menu.setAttribute("aria-label", this.name);
     this.body.className = "stream-select-body";
+    this.list.className = "stream-select-list";
+    this.body.append(this.list);
     this.menu.append(this.body);
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-controls", this.menu.id);
@@ -115,6 +119,7 @@ export class StreamSelect extends EventTarget {
         this.openState = false;
         this.menu.classList.remove("is-open");
         trigger.setAttribute("aria-expanded", "false");
+        this.join(null);
       }
     });
 
@@ -128,8 +133,9 @@ export class StreamSelect extends EventTarget {
       }
       event.preventDefault();
       this.active = event.key === "Home" ? 0 : event.key === "End" ? this.options.length - 1
-        : (this.active + (event.key === "ArrowDown" ? 1 : -1) + this.options.length) % this.options.length;
-      (this.body.children[this.active] as HTMLElement)?.focus();
+        : (this.active + (event.key === (this.menu.dataset.placement === "top" ? "ArrowUp" : "ArrowDown") ? 1 : -1)
+          + this.options.length) % this.options.length;
+      (this.list.children[this.active] as HTMLElement)?.focus();
     });
 
     window.addEventListener("resize", () => this.close(false));
@@ -153,7 +159,7 @@ export class StreamSelect extends EventTarget {
     this.trigger.textContent = label;
     this.trigger.setAttribute("aria-label", `${this.name}：${label}`);
     this.trigger.removeAttribute("title");
-    this.body.replaceChildren(...options.map((option) => {
+    this.list.replaceChildren(...options.map((option) => {
       const button = document.createElement("button");
       button.type = "button";
       button.tabIndex = -1;
@@ -200,7 +206,7 @@ export class StreamSelect extends EventTarget {
     void this.menu.offsetHeight;
     this.menu.classList.add("is-open");
     this.active = Math.max(0, this.options.findIndex((option) => String(option.value) === this.value));
-    const currentButton = this.body.children[this.active] as HTMLElement | undefined;
+    const currentButton = this.list.children[this.active] as HTMLElement | undefined;
     if (currentButton && this.body.scrollHeight > this.body.clientHeight) {
       const top = currentButton.offsetTop;
       const bottom = top + currentButton.offsetHeight;
@@ -215,12 +221,12 @@ export class StreamSelect extends EventTarget {
   private position(): void {
     const rect = this.trigger.getBoundingClientRect();
     const minW = Math.min(Math.max(rect.width, this.minWidth), window.innerWidth - 24);
-    this.menu.style.minWidth = `${minW}px`;
+    this.menu.style.minWidth = `${this.placement === "top" ? rect.width : minW}px`;
     this.menu.style.maxWidth = `${Math.min(236, window.innerWidth - 24)}px`;
     this.menu.style.top = "auto";
     this.menu.style.bottom = "auto";
     this.menu.style.right = "auto";
-    const menuW = Math.max(this.body.offsetWidth, minW);
+    const menuW = Math.max(this.body.offsetWidth, this.placement === "top" ? rect.width : minW);
     const menuH = this.body.offsetHeight;
 
     const barRect = this.placement === "top"
@@ -230,8 +236,8 @@ export class StreamSelect extends EventTarget {
     let actualPlacement = this.placement;
     if (this.placement === "top") {
       if (barRect.top - menuH >= 12) {
-        // Dock flush to the top edge of the control bar so it slides straight out of the bar.
-        this.menu.style.bottom = `${Math.round(window.innerHeight - barRect.top - 1)}px`;
+        // Flush with the control bar: the two read as one shape.
+        this.menu.style.bottom = `${window.innerHeight - barRect.top}px`;
       } else {
         this.menu.style.top = `${Math.min(window.innerHeight - menuH - 12, Math.round(barRect.bottom + 4))}px`;
         actualPlacement = "bottom";
@@ -249,6 +255,18 @@ export class StreamSelect extends EventTarget {
     const left = Math.round(Math.max(12, Math.min(centeredLeft, window.innerWidth - menuW - 12)));
     this.menu.dataset.placement = actualPlacement;
     this.menu.style.left = `${left}px`;
+    this.join(actualPlacement === "top" && this.placement === "top" ? { left, width: menuW } : null);
+  }
+
+  /** Opens the control bar's top edge where the ruler comes out of it. */
+  private join(span: { left: number; width: number } | null): void {
+    const bar = this.trigger.closest<HTMLElement>(".control-bar");
+    if (!bar) return;
+    bar.classList.toggle("has-ruler", Boolean(span));
+    if (!span) return;
+    const origin = bar.getBoundingClientRect().left;
+    bar.style.setProperty("--ruler-from", `${span.left - origin + 1}px`);
+    bar.style.setProperty("--ruler-to", `${span.left + span.width - origin - 1}px`);
   }
 
   get isOpen(): boolean { return this.openState; }
@@ -271,6 +289,7 @@ export class StreamSelect extends EventTarget {
       this.hideTimer = undefined;
       if (!this.openState && this.menu.matches(":popover-open")) {
         this.menu.hidePopover();
+        this.join(null);
       }
     };
     if (this.reducedMotion.matches) {
