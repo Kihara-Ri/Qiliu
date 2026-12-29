@@ -300,7 +300,7 @@ impl BilibiliClient {
     }
 }
 
-fn parse_room_id(source: &str) -> Result<String, String> {
+pub(crate) fn parse_room_id(source: &str) -> Result<String, String> {
     let source = source.trim();
     if source.is_empty() {
         return Err("请输入 Bilibili 直播间链接".to_string());

@@ -109,7 +109,9 @@
           <span class="control-gap"></span>
           <button type="button" id="quality-select" class="stream-select" disabled hidden aria-label="画质"></button>
           <button type="button" id="line-select" class="stream-select" disabled hidden aria-label="线路"></button>
+          <button class="hud-button" id="danmaku-toggle" type="button" aria-controls="danmaku-panel" aria-expanded="false" aria-label="弹幕记录" title="弹幕记录 (C)" hidden><i class="bi bi-chat-left-text" aria-hidden="true"></i></button>
           <button class="hud-button" id="stats-toggle" type="button" aria-controls="stats-card" aria-expanded="false" aria-label="播放数据" title="播放数据"><i class="bi bi-activity" aria-hidden="true"></i></button>
+          <button class="hud-button" id="on-top-toggle" type="button" aria-pressed="false" aria-label="窗口置顶" title="窗口置顶 (T)"><i class="bi bi-pin" aria-hidden="true"></i></button>
           <button class="hud-button" id="fullscreen-toggle" type="button" data-fullscreen="false" aria-label="全屏" title="全屏">
             <span class="fs-icon" aria-hidden="true">
               <svg class="fs-svg fs-enter" viewBox="0 0 18 18">
@@ -147,6 +149,15 @@
           <div class="stat-wide"><dt>连接恢复</dt><dd id="stat-connection-health">—</dd></div>
         </dl>
       </section>
+
+      <aside class="danmaku-panel" id="danmaku-panel" aria-labelledby="danmaku-title" inert>
+        <div class="danmaku-head">
+          <h2 id="danmaku-title">弹幕<span>最近 3 分钟</span></h2>
+          <button id="danmaku-close" type="button" aria-label="收起弹幕记录" title="收起 (C)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+        <div class="danmaku-list" id="danmaku-list" tabindex="0" role="region" aria-label="弹幕列表"></div>
+        <button class="danmaku-latest" id="danmaku-latest" type="button" hidden>有新弹幕 <i class="bi bi-arrow-down" aria-hidden="true"></i></button>
+      </aside>
 
       <div class="mini-bar" id="mini-bar" inert>
         <button class="mini-restore" id="mini-restore" type="button" aria-label="收起选台页，回到画面">
@@ -274,6 +285,13 @@
                   </div>
                 </section>
 
+                <section class="setting-card" id="danmaku-setting">
+                  <label class="patch-auto-toggle" for="danmaku-enabled">
+                    <input type="checkbox" id="danmaku-enabled" />
+                    <span>弹幕记录<small>看 Bilibili 直播时在后台接收弹幕，点控制条的按钮才显示。只在内存里保留 3 分钟；关闭后不再接收。</small></span>
+                  </label>
+                </section>
+
                 <section class="setting-card app-update" id="app-update" data-tone="idle" aria-labelledby="app-update-title">
                   <div class="setting-row">
                     <div class="setting-copy">
@@ -352,6 +370,8 @@
                 <div class="shortcut-grid">
                   <div class="shortcut-item"><span>暂停 / 继续播放</span><span class="shortcut-keys"><kbd>Space</kbd></span></div>
                   <div class="shortcut-item"><span>全屏 / 退出全屏</span><span class="shortcut-keys"><kbd>F</kbd><kbd>双击</kbd></span></div>
+                  <div class="shortcut-item"><span>窗口置顶 / 取消置顶</span><span class="shortcut-keys"><kbd>T</kbd></span></div>
+                  <div class="shortcut-item"><span>打开 / 收起弹幕记录</span><span class="shortcut-keys"><kbd>C</kbd></span></div>
                   <div class="shortcut-item"><span>静音 / 取消静音</span><span class="shortcut-keys"><kbd>M</kbd></span></div>
                   <div class="shortcut-item"><span>调节音量</span><span class="shortcut-keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>滚轮</kbd></span></div>
                   <div class="shortcut-item"><span>打开 / 关闭选台列表</span><span class="shortcut-keys"><kbd>I</kbd></span></div>

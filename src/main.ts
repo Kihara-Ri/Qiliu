@@ -3,11 +3,13 @@ import "./iptv.css";
 import "./watch-panel.css";
 import "./picker.css";
 import "./hud.css";
+import "./danmaku.css";
 import { disposeAppUpdates, initAppUpdates } from "./app-updates";
 import { setupFloatingControls } from "./floating-controls";
 import { PlaybackSupervisor } from "./playback-supervisor";
 import type { NormalizedSource } from "./source-library";
 import { setupBilibiliAccount } from "./ui/bilibili-account";
+import { setupDanmaku } from "./ui/danmaku";
 import { element } from "./ui/dom";
 import { setupHud } from "./ui/hud";
 import { createPlaybackView, type SourcePreview } from "./ui/playback-view";
@@ -49,7 +51,10 @@ const account = setupBilibiliAccount({
 
 const supervisor = new PlaybackSupervisor(video, state => {
   view.renderPlaybackState(state, sources.current);
-  if (state.phase === "playing") sources.notePicture(video);
+  if (state.phase === "playing") {
+    sources.notePicture(video);
+    danmaku.watch(sources.current?.platform === "bilibili" ? sources.current.source : null);
+  } else if (state.phase === "offline") danmaku.watch(null);
   sources.notePlayback(state);
 }, stats => {
   view.renderPlaybackStats(stats, sources.current);
@@ -58,12 +63,14 @@ const supervisor = new PlaybackSupervisor(video, state => {
   sources.updateMetadata(stats);
 });
 
+const danmaku = setupDanmaku(app, video, { closeList: () => panel.setSettingsOpen(false) });
 const volume = setupVolume(app, video, supervisor, () => controls.wake());
 // "playing" can arrive before the first frame has a size.
 video.addEventListener("resize", () => sources.notePicture(video));
 const panel = setupWatchPanel(app, coarsePointer, {
   hasSource: () => Boolean(sources.current),
   closeSelectors: view.closeSelectors,
+  closeDanmaku: danmaku.close,
   clearSearch: sources.clearSearch,
   focusLobbySearch: sources.focusLobbySearch,
   showChannels: sources.showChannels,
@@ -80,6 +87,8 @@ setupWindowControls(app, coarsePointer, {
   setPreferencesOpen: panel.setPreferencesOpen,
   closeSelectors: view.closeSelectors,
   back: panel.back,
+  toggleDanmaku: danmaku.toggle,
+  closeDanmaku: danmaku.close,
   clearLobby: sources.clearLobbySearch,
   togglePause: () => supervisor.togglePause(),
   toggleMute: volume.toggleMute,
@@ -97,6 +106,7 @@ initAppUpdates();
 
 function playSource(source: NormalizedSource, preview?: SourcePreview): void {
   account.onSourceChange();
+  danmaku.watch(null);
   view.startSource(source, preview);
   panel.afterPlay();
   supervisor.start(source.source);
@@ -117,6 +127,7 @@ window.addEventListener("beforeunload", () => {
   playerRatio.dispose();
   sources.dispose();
   account.dispose();
+  danmaku.dispose();
   disposeAppUpdates();
   supervisor.destroy();
 });

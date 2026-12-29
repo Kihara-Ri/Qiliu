@@ -3,11 +3,14 @@ mod android_context;
 mod app_update;
 mod bilibili;
 mod bilibili_auth;
+mod bilibili_danmaku;
 mod cctv;
 mod huya;
 mod douyu;
 mod douyin;
 mod douyin_sign;
+mod danmaku;
+mod danmaku_feed;
 mod live_source;
 #[cfg(target_os = "macos")]
 mod macos_menu;
@@ -164,6 +167,21 @@ async fn logout_bilibili(clients: State<'_, LiveClients>) -> Result<BilibiliAuth
     clients.bilibili.logout()
 }
 
+#[tauri::command]
+fn start_danmaku(feed: State<'_, danmaku_feed::DanmakuFeed>, source: String) -> Result<(), String> {
+    feed.start(&source)
+}
+
+#[tauri::command]
+fn stop_danmaku(feed: State<'_, danmaku_feed::DanmakuFeed>) {
+    feed.stop();
+}
+
+#[tauri::command]
+fn read_danmaku(feed: State<'_, danmaku_feed::DanmakuFeed>) -> danmaku_feed::DanmakuView {
+    feed.read()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -187,6 +205,7 @@ pub fn run() {
             }
             let cache = app.path().app_cache_dir().map_err(|_| "无法取得应用缓存目录".to_string());
             app.manage(LiveClients::new(cache).map_err(std::io::Error::other)?);
+            app.manage(danmaku_feed::DanmakuFeed::default());
             app.manage(patch_hub::PatchHub::initialize(
                 app.handle(),
                 app.package_info().version.to_string(),
@@ -208,6 +227,9 @@ pub fn run() {
             start_bilibili_qr_login,
             poll_bilibili_qr_login,
             logout_bilibili,
+            start_danmaku,
+            stop_danmaku,
+            read_danmaku,
             patch_hub::get_patch_state,
             patch_hub::check_patches,
             patch_hub::set_patch_enabled,

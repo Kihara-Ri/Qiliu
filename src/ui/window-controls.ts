@@ -2,6 +2,8 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { element, isPrimaryShortcut } from "./dom";
 
+const ON_TOP_STORAGE_KEY = "qiliu.always-on-top.v1";
+
 interface WindowActions {
   readonly open: boolean;
   readonly preferencesOpen: boolean;
@@ -10,6 +12,8 @@ interface WindowActions {
   setPreferencesOpen(open: boolean): void;
   closeSelectors(): void;
   back(): void;
+  toggleDanmaku(): void;
+  closeDanmaku(): boolean;
   clearLobby(): boolean;
   togglePause(): Promise<void>;
   toggleMute(): Promise<void>;
@@ -22,6 +26,7 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
   const windowMaximize = element<HTMLButtonElement>("window-maximize");
   const windowClose = element<HTMLButtonElement>("window-close");
   const fullscreenToggle = element<HTMLButtonElement>("fullscreen-toggle");
+  const onTopToggle = element<HTMLButtonElement>("on-top-toggle");
   const appWindow = getCurrentWindow();
   const windowsPlatform = /Windows/u.test(navigator.userAgent);
 
@@ -31,6 +36,10 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
     : /Mac/u.test(navigator.userAgent) && !phone ? "macos" : "default";
   // Phones already give the app the whole screen.
   fullscreenToggle.hidden = phone;
+  onTopToggle.hidden = phone;
+  let onTop = false;
+  onTopToggle.addEventListener("click", () => void setOnTop(!onTop));
+  if (!phone && localStorage.getItem(ON_TOP_STORAGE_KEY) === "true") void setOnTop(true);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   let fullscreenSyncTimer: number | null = null;
   let fullscreenTransitionTimer: number | null = null;
@@ -66,7 +75,7 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
     if (coarsePointer.matches) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
-    if (target.closest("button, input, select, .settings-panel, .settings-modal-backdrop, .control-bar, .now-title, .panel-notice, .lobby, .playback-notice, .recover-strip, .window-drag-region, .window-controls")) return;
+    if (target.closest("button, input, select, .settings-panel, .settings-modal-backdrop, .control-bar, .now-title, .panel-notice, .lobby, .playback-notice, .recover-strip, .window-drag-region, .window-controls, .danmaku-panel")) return;
     event.preventDefault();
     event.stopPropagation();
     void toggleFullscreen();
@@ -92,7 +101,7 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
       actions.back();
       return;
     }
-    if (event.key === "Escape" && !actions.open && actions.clearLobby()) {
+    if (event.key === "Escape" && !actions.open && (actions.closeDanmaku() || actions.clearLobby())) {
       return;
     }
     if (isInteractive || actions.preferencesOpen) return;
@@ -108,6 +117,12 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
     } else if (key === "m") {
       event.preventDefault();
       void actions.toggleMute();
+    } else if (key === "c") {
+      event.preventDefault();
+      actions.toggleDanmaku();
+    } else if (key === "t" && !phone) {
+      event.preventDefault();
+      if (!event.repeat) void setOnTop(!onTop);
     } else if (key === "i") {
       event.preventDefault();
       actions.setSettingsOpen(!actions.open);
@@ -123,6 +138,20 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
       });
     }
   });
+  /** Keeps the window above every other app until it is switched off again, also after a restart. */
+  async function setOnTop(next: boolean): Promise<void> {
+    try {
+      await appWindow.setAlwaysOnTop(next);
+    } catch {
+      return;
+    }
+    onTop = next;
+    localStorage.setItem(ON_TOP_STORAGE_KEY, String(next));
+    onTopToggle.setAttribute("aria-pressed", String(next));
+    onTopToggle.title = next ? "取消置顶 (T)" : "窗口置顶 (T)";
+    onTopToggle.querySelector("i")!.className = `bi ${next ? "bi-pin-fill" : "bi-pin"}`;
+  }
+
   function applyFullscreenState(fullscreen: boolean): void {
     const label = fullscreen ? "退出全屏" : "全屏";
     fullscreenToggle.dataset.fullscreen = String(fullscreen);
@@ -183,6 +212,8 @@ export function setupWindowControls(app: HTMLElement, coarsePointer: MediaQueryL
     applyFullscreenState(fullscreen);
     if (previousFullscreen && !fullscreen) actions.restoreWindowedRatio();
     previousFullscreen = fullscreen;
+    // macOS drops the window back to the normal level when it enters fullscreen.
+    if (onTop && !fullscreen) await appWindow.setAlwaysOnTop(true).catch(() => undefined);
   }
 
   function selectedText(target: EventTarget | null): string {

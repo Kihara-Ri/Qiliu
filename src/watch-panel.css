@@ -1,6 +1,6 @@
 /* The switching panel and the status text share one neutral palette. Colour carries meaning only:
    green marks a room that is live, the accent marks what is playing, saved or primary. */
-.settings-panel, .settings-modal, .sound-unlock, .hud, .stats-card, .lobby, .playback-notice {
+.settings-panel, .settings-modal, .sound-unlock, .hud, .stats-card, .danmaku-panel, .lobby, .playback-notice {
   --ink: #f4f2ef;
   --muted: #b4b3b1;
   --quiet: #a3a2a0;
@@ -17,7 +17,7 @@
   --danger: #ffadae;
   --glass-rgb: 27 28 31;
 }
-[data-palette="ice"] :is(.settings-panel, .settings-modal, .sound-unlock, .hud, .stats-card, .lobby, .playback-notice) {
+[data-palette="ice"] :is(.settings-panel, .settings-modal, .sound-unlock, .hud, .stats-card, .danmaku-panel, .lobby, .playback-notice) {
   --accent: #93d5ff;
   --on-accent: #0c2233;
   --accent-soft: #263c4e;
