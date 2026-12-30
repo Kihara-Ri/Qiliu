@@ -56,6 +56,7 @@ fn chat(tags: &str, said: &str) -> ChatMessage {
         // `!` 开头的是给机器人的指令。
         automatic: typed.trim().is_empty() || said.starts_with('!'),
         text: said.to_string(),
+        ..Default::default()
     }
 }
 
@@ -92,7 +93,7 @@ mod tests {
     #[test]
     fn reads_chat_and_marks_emotes_and_commands_as_automatic() {
         let line = |tags: &str, text: &str| format!("@{tags} :a!a@a.tmi.twitch.tv PRIVMSG #abc :{text}\r\n");
-        assert_eq!(said(&line("emotes=", "nice : one")), ChatMessage { text: "nice : one".into(), automatic: false });
+        assert_eq!(said(&line("emotes=", "nice : one")), ChatMessage { text: "nice : one".into(), automatic: false, ..Default::default() });
         assert!(said(&line("emotes=25:0-4,6-10", "Kappa Kappa")).automatic);
         assert!(!said(&line("emotes=25:0-4", "Kappa what")).automatic);
         assert!(said(&line("emotes=", "!uptime")).automatic);

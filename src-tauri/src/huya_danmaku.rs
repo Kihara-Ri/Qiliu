@@ -78,7 +78,7 @@ fn push_chat(uri: i64, body: &[u8], incoming: &mut Vec<Incoming>) {
     if let Ok(Some(content)) = TarsReader::new(body).read_string(3) {
         // 抽奖口令由平台以“系统消息”代发，发送者 ID 是 0。
         let automatic = sender(body) == Some(0);
-        incoming.push(Incoming::Chat(ChatMessage { text: strip_emotes(&content), automatic }));
+        incoming.push(Incoming::Chat(ChatMessage { text: strip_emotes(&content), automatic, ..Default::default() }));
     }
 }
 
@@ -150,7 +150,7 @@ mod tests {
             body.write_string("我抽到了顺利签", 3);
             let mut incoming = Vec::new();
             push_chat(URI_CHAT, &body.bytes, &mut incoming);
-            assert_eq!(incoming, [Incoming::Chat(ChatMessage { text: "我抽到了顺利签".into(), automatic })]);
+            assert_eq!(incoming, [Incoming::Chat(ChatMessage { text: "我抽到了顺利签".into(), automatic, ..Default::default() })]);
         }
     }
 

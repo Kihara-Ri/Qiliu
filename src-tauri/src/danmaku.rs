@@ -1,7 +1,7 @@
 //! 把连续的弹幕整理成一份能读的短记录：去掉噪声，合并重复内容，只留最近几分钟。
 //! 与平台无关，只在内存里保存。
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 const WINDOW: Duration = Duration::from_secs(180);
@@ -12,12 +12,16 @@ const SLICE: Duration = Duration::from_secs(20);
 const LINES_PER_SLICE: usize = 4;
 /// 极端刷屏时，一小段内最多比较这么多种不同的话。
 const MAX_CANDIDATES: usize = 500;
+/// 记住的表情图上限；一个直播间常用的远少于这个数。
+const MAX_EMOTES: usize = 500;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChatMessage {
     pub text: String,
     /// 平台标明的表情贴图、抽奖口令等，不是观众打的字。
     pub automatic: bool,
+    /// 正文里的表情代码（如“[dog]”）对应的图片地址。
+    pub emotes: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone)]
@@ -54,6 +58,7 @@ pub struct Digest {
     next_id: u64,
     /// 正在进行的抽奖口令。
     muted: Option<String>,
+    emotes: BTreeMap<String, String>,
 }
 
 impl Digest {
@@ -72,6 +77,11 @@ impl Digest {
         let key = merge_key(&message.text);
         if key.is_empty() || message.automatic || self.muted.as_ref() == Some(&key) {
             return false;
+        }
+        for (code, url) in &message.emotes {
+            if self.emotes.len() < MAX_EMOTES {
+                self.emotes.insert(code.clone(), url.clone());
+            }
         }
         let existing = self
             .settled
@@ -96,6 +106,11 @@ impl Digest {
             self.next_id += 1;
         }
         true
+    }
+
+    /// 这段文字里能换成图片的表情代码。
+    pub fn emotes_in<'a>(&'a self, text: &'a str) -> impl Iterator<Item = (&'a String, &'a String)> + 'a {
+        self.emotes.iter().filter(move |(code, _)| text.contains(code.as_str()))
     }
 
     pub fn lines(&mut self, now: Instant) -> Vec<&Line> {
@@ -193,7 +208,7 @@ mod tests {
     use super::*;
 
     fn say(text: &str) -> ChatMessage {
-        ChatMessage { text: text.to_string(), automatic: false }
+        ChatMessage { text: text.to_string(), ..Default::default() }
     }
 
     fn after(start: Instant, seconds: u64) -> Instant {
@@ -226,6 +241,16 @@ mod tests {
             digest.push(&say(text), now);
         }
         assert_eq!(digest.lines(now).len(), 3);
+    }
+
+    #[test]
+    fn remembers_the_pictures_behind_emote_codes() {
+        let now = Instant::now();
+        let mut digest = Digest::default();
+        let emotes = BTreeMap::from([("[dog]".to_string(), "https://i0.hdslb.com/dog.png".to_string())]);
+        digest.push(&ChatMessage { emotes, ..say("好耶[dog]") }, now);
+        assert_eq!(digest.emotes_in("好耶[dog]").count(), 1);
+        assert_eq!(digest.emotes_in("好耶").count(), 0);
     }
 
     #[test]

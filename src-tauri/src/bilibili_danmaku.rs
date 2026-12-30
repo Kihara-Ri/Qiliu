@@ -1,5 +1,6 @@
 //! 匿名接收 Bilibili 直播间弹幕。断线、静默和令牌失效都会换服务器重连，不影响播放。
 
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::time::Duration;
 
@@ -208,15 +209,32 @@ pub fn parse_chat(notice: &Value) -> Option<ChatMessage> {
             text: info[1].as_str()?.to_string(),
             // 9：抽奖等自动发送；12：整条是一张表情贴图。
             automatic: positive(9) || positive(12),
+            emotes: emotes(&info[0][15]["extra"]),
         });
     }
     if command == "SUPER_CHAT_MESSAGE" {
         return Some(ChatMessage {
             text: notice["data"]["message"].as_str()?.to_string(),
-            automatic: false,
+            ..Default::default()
         });
     }
     None
+}
+
+/// 正文里“[dog]”这类代码的图片。`extra` 是通知里再套的一段 JSON 文本；只认 Bilibili 自己的图床。
+fn emotes(extra: &Value) -> BTreeMap<String, String> {
+    let extra: Value = extra.as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+    let Some(found) = extra["emots"].as_object() else {
+        return BTreeMap::new();
+    };
+    found
+        .iter()
+        .filter_map(|(code, emote)| {
+            let address = emote["url"].as_str()?.split_once("://")?.1;
+            let host = address.split('/').next()?;
+            host.ends_with(".hdslb.com").then(|| (code.clone(), format!("https://{address}")))
+        })
+        .collect()
 }
 
 fn wbi_key(img_url: &str, sub_url: &str) -> Option<String> {
@@ -284,11 +302,25 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_pictures_for_emote_codes() {
+        let extra = json!({"emots": {
+            "[dog]": {"url": "http://i0.hdslb.com/bfs/live/dog.png"},
+            "[外链]": {"url": "http://example.com/x.png"},
+        }})
+        .to_string();
+        let mut head = vec![json!(0); 15];
+        head[9] = json!(0);
+        head.push(json!({"extra": extra}));
+        let chat = parse_chat(&json!({"cmd": "DANMU_MSG", "info": [head, "好[dog]"]})).unwrap();
+        assert_eq!(chat.emotes.into_iter().collect::<Vec<_>>(), [("[dog]".to_string(), "https://i0.hdslb.com/bfs/live/dog.png".to_string())]);
+    }
+
+    #[test]
     fn separates_typed_messages_from_everything_else() {
         let typed = json!({"cmd": "DANMU_MSG:4:0:2:2:2:0", "info": [[0, 1, 25, 0, 0, 0, 0, "", 0, 0, 0, "", 0], "你好", [42, "x"]]});
         assert_eq!(
             parse_chat(&typed),
-            Some(ChatMessage { text: "你好".into(), automatic: false })
+            Some(ChatMessage { text: "你好".into(), automatic: false, ..Default::default() })
         );
         let mut sticker = typed;
         sticker["info"][0][12] = json!(1);

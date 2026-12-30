@@ -54,7 +54,7 @@ fn read_frame(message: &Message) -> Result<Vec<Incoming>, String> {
             Some("loginres") => incoming.push(Incoming::Connected),
             Some("chatmsg") => {
                 if let Some(text) = field(&body, "txt") {
-                    incoming.push(Incoming::Chat(ChatMessage { text, automatic: false }));
+                    incoming.push(Incoming::Chat(ChatMessage { text, automatic: false, ..Default::default() }));
                 }
             }
             Some("error") => return Err(format!("斗鱼弹幕服务器拒绝了请求（{}）", field(&body, "code").unwrap_or_default())),
@@ -87,7 +87,7 @@ mod tests {
             "type@=chatmsg/rid@=1/nn@=观众/txt@=比分 2@S1 @A主播/",
         ]))
         .unwrap();
-        let chat = ChatMessage { text: "比分 2/1 @主播".into(), automatic: false };
+        let chat = ChatMessage { text: "比分 2/1 @主播".into(), automatic: false, ..Default::default() };
         assert_eq!(read, [Incoming::Connected, Incoming::Chat(chat)]);
     }
 

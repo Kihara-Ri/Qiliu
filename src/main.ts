@@ -63,7 +63,7 @@ const supervisor = new PlaybackSupervisor(video, state => {
   sources.updateMetadata(stats);
 });
 
-const danmaku = setupDanmaku(app, video, { closeList: () => panel.setSettingsOpen(false) });
+const danmaku = setupDanmaku(app, { closeList: () => panel.setSettingsOpen(false) });
 const volume = setupVolume(app, video, supervisor, () => controls.wake());
 // "playing" can arrive before the first frame has a size.
 video.addEventListener("resize", () => sources.notePicture(video));
@@ -80,10 +80,7 @@ const panel = setupWatchPanel(app, coarsePointer, {
 });
 const playerRatio = setupPlayerWindowRatio(video, /Macintosh/u.test(navigator.userAgent) && !coarsePointer.matches && navigator.maxTouchPoints <= 1);
 setupWindowControls(app, coarsePointer, {
-  restoreWindowedRatio: () => {
-    playerRatio.restoreWindowedRatio();
-    danmaku.fitWindow();
-  },
+  restoreWindowedRatio: playerRatio.restoreWindowedRatio,
   get open() { return panel.open; },
   get preferencesOpen() { return panel.preferencesOpen; },
   setSettingsOpen: panel.setSettingsOpen,
