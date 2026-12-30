@@ -54,6 +54,9 @@ export function setupDanmaku(app: HTMLElement, video: HTMLVideoElement, actions:
   let timer: number | undefined;
   let shown = "";
   let newestId = -1;
+  let columnWidth = 0;
+  // Window changes are applied one after another. A reloaded page starts by giving back any extra width.
+  let arranging: Promise<unknown> = phone ? Promise.resolve() : setColumn(0);
 
   enabledInput.checked = localStorage.getItem(STORAGE_KEY) !== "false";
   element("danmaku-setting").hidden = phone;
@@ -93,7 +96,7 @@ export function setupDanmaku(app: HTMLElement, video: HTMLVideoElement, actions:
     open = next;
     if (open) actions.closeList();
     if (!open && panel.contains(document.activeElement)) toggle.focus();
-    panel.classList.toggle("is-open", open);
+    arranging = arranging.then(arrange);
     panel.inert = !open;
     toggle.setAttribute("aria-expanded", String(open));
     window.clearInterval(timer);
@@ -101,6 +104,25 @@ export function setupDanmaku(app: HTMLElement, video: HTMLVideoElement, actions:
     clear();
     void refresh();
     timer = window.setInterval(() => void refresh(), REFRESH_MS);
+  }
+
+  /** Widens the window for the column first, so the picture keeps its size where the screen has room. */
+  async function arrange(): Promise<void> {
+    const under = window.matchMedia("(max-width: 600px) and (orientation: portrait)").matches;
+    const width = !open || under ? 0 : Math.round(Math.min(340, Math.max(260, window.innerWidth * 0.26)));
+    // The page's own clamp() follows the window width, which is about to change.
+    if (width) app.style.setProperty("--danmaku-width", `${width}px`);
+    columnWidth = width;
+    const resized = await setColumn(width);
+    // A window that has already changed size needs no sliding; animating would squeeze the picture.
+    app.classList.toggle("danmaku-still", resized);
+    app.classList.toggle("danmaku-open", open);
+    panel.classList.toggle("is-open", open);
+    if (resized) requestAnimationFrame(() => requestAnimationFrame(() => app.classList.remove("danmaku-still")));
+  }
+
+  function setColumn(width: number): Promise<boolean> {
+    return invoke<boolean>("set_side_column", { width }).then(Boolean, () => false);
   }
 
   async function refresh(): Promise<void> {
@@ -174,6 +196,10 @@ export function setupDanmaku(app: HTMLElement, video: HTMLVideoElement, actions:
       sync();
     },
     toggle: () => setOpen(!open),
+    /** After leaving fullscreen: the window can be sized for the column again. */
+    fitWindow(): void {
+      if (!phone) arranging = arranging.then(() => setColumn(columnWidth));
+    },
     /** Returns whether there was anything to close. */
     close(): boolean {
       const wasOpen = open;

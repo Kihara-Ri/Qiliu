@@ -210,6 +210,7 @@ pub fn run() {
             let cache = app.path().app_cache_dir().map_err(|_| "无法取得应用缓存目录".to_string());
             app.manage(LiveClients::new(cache).map_err(std::io::Error::other)?);
             app.manage(danmaku_feed::DanmakuFeed::default());
+            app.manage(player_frame_ratio::PlayerFrame::default());
             app.manage(patch_hub::PatchHub::initialize(
                 app.handle(),
                 app.package_info().version.to_string(),
@@ -218,6 +219,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             player_frame_ratio::set_player_frame_ratio,
+            player_frame_ratio::set_side_column,
             resolve_live_stream,
             get_iptv_catalog,
             read_iptv_resource,

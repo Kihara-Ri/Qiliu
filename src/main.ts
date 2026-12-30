@@ -80,7 +80,10 @@ const panel = setupWatchPanel(app, coarsePointer, {
 });
 const playerRatio = setupPlayerWindowRatio(video, /Macintosh/u.test(navigator.userAgent) && !coarsePointer.matches && navigator.maxTouchPoints <= 1);
 setupWindowControls(app, coarsePointer, {
-  restoreWindowedRatio: playerRatio.restoreWindowedRatio,
+  restoreWindowedRatio: () => {
+    playerRatio.restoreWindowedRatio();
+    danmaku.fitWindow();
+  },
   get open() { return panel.open; },
   get preferencesOpen() { return panel.preferencesOpen; },
   setSettingsOpen: panel.setSettingsOpen,
