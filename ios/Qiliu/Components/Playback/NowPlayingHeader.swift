@@ -20,9 +20,9 @@ struct NowPlayingHeader: View {
 
   var body: some View {
     HStack(spacing: 10) {
-      SourceAvatar(source: current, size: 38)
+      SourceAvatar(source: current, size: 38, round: true)
       VStack(alignment: .leading, spacing: 2) {
-        Text(current.displayTitle)
+        Text(model.headline.isEmpty ? current.displayTitle : model.headline)
           .font(.system(size: 15.5, weight: .semibold))
           .foregroundStyle(palette.ink)
           .lineLimit(1)
@@ -30,8 +30,16 @@ struct NowPlayingHeader: View {
         HStack(spacing: 8) {
           Text(statusText)
             .foregroundStyle(isWatching ? palette.accent : .secondary)
-          Text(current.platformName)
-            .foregroundStyle(palette.ink.opacity(0.75))
+          // 有直播标题时这里写主播；竖屏放不下就省掉平台名。
+          ViewThatFits(in: .horizontal) {
+            if !model.headline.isEmpty {
+              Text(current.displayTitle + " · " + current.platformName)
+              Text(current.displayTitle)
+            } else {
+              Text(current.platformName)
+            }
+          }
+          .foregroundStyle(palette.ink.opacity(0.75))
         }
         .font(.system(size: 12.5))
         .lineLimit(1)

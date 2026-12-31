@@ -1,23 +1,24 @@
 import SwiftUI
 
-/// 主播头像或频道台标。主播为圆形、台标为圆角方形；没有图时显示首字或电视图标。
+/// 主播头像或频道台标。主播为圆形、台标为圆角方形（播放页的台标也用圆形）；没有图时显示首字或电视图标。
 struct SourceAvatar: View {
   @Environment(\.qiliuPalette) var palette
   let source: Source
   let size: CGFloat
+  var round = false
   @State private var televisionImage: UIImage?
   @State private var loadedLogoURL: URL?
 
   var body: some View {
     let tv = source.isTelevision
-    let corner: CGFloat = tv ? size * 0.25 : size / 2
+    let corner: CGFloat = tv && !round ? size * 0.25 : size / 2
     ZStack {
       RoundedRectangle(cornerRadius: corner)
         .fill(tv ? palette.fill : palette.fillStrong)
       if tv {
         if let televisionImage {
           Image(uiImage: televisionImage)
-            .resizable().scaledToFit().padding(size * 0.10)
+            .resizable().scaledToFit().padding(size * (round ? 0.17 : 0.10))
         } else {
           fallback(tv: true)
         }

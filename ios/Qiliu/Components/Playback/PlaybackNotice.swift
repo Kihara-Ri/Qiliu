@@ -40,7 +40,7 @@ struct PlaybackNotice: View {
           )
           .frame(width: compact ? (model.failed ? 36 : 52) : 68, height: compact ? (model.failed ? 36 : 52) : 68)
           if let current = model.current {
-            SourceAvatar(source: current, size: compact ? (model.failed ? 26 : 40) : 52)
+            SourceAvatar(source: current, size: compact ? (model.failed ? 26 : 40) : 52, round: true)
           }
         }
 

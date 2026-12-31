@@ -5,6 +5,10 @@ import SwiftUI
 final class Playback: ObservableObject {
   let player = AVPlayer()
   @Published private(set) var current: Source?
+  /// 当前直播这一场的标题；电视频道没有。
+  @Published private(set) var headline = ""
+  /// 刚取消的收藏，几秒内可以撤销。
+  @Published private(set) var removedFavorite: (source: Source, index: Int)?
   @Published private(set) var message = ""
   @Published private(set) var failed = false
   @Published private(set) var lines = [URL]()
@@ -139,10 +143,26 @@ final class Playback: ObservableObject {
 
   func toggle(_ source: Source) {
     if let i = favorites.firstIndex(where: { $0.id == source.id }) {
-      favorites.remove(at: i)
+      removedFavorite = (favorites.remove(at: i), i)
     } else {
       favorites.insert(source, at: 0)
+      removedFavorite = nil
     }
+    saveFavorites()
+  }
+
+  /// 放回原来的位置。
+  func undoRemoveFavorite() {
+    guard let removed = removedFavorite else { return }
+    removedFavorite = nil
+    guard !favorites.contains(where: { $0.id == removed.source.id }) else { return }
+    favorites.insert(removed.source, at: min(removed.index, favorites.count))
+    saveFavorites()
+  }
+
+  func dismissRemovedFavorite() { removedFavorite = nil }
+
+  private func saveFavorites() {
     defaults.set(try? JSONEncoder().encode(favorites), forKey: "favorites")
   }
 
@@ -301,6 +321,7 @@ final class Playback: ObservableObject {
     selected = ""
     notice = ""
     details = ""
+    if source.id != current?.id { headline = "" }
     isPaused = false
     session?.cancel()
     player.replaceCurrentItem(with: nil)
@@ -347,6 +368,7 @@ final class Playback: ObservableObject {
           if resolved.replay { notice = "正在播放回放" }
           if !wanted.isEmpty && selected != wanted { notice = "该画质暂不可用，已使用平台返回的画质" }
           current = saved
+          headline = resolved.headline
           lines = resolved.lines
           syncPresence()
           for offset in 0..<min(lines.count, 5) {

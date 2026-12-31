@@ -11,15 +11,38 @@ struct Source: Codable, Identifiable, Equatable {
   var languages: [String]?
   var aliases: [String]?
 
+  private static let roomLink = try! NSRegularExpression(
+    pattern:
+      #"(?<![\w.@-])(?:https?://)?(?:[a-z0-9-]+\.)*(?:huya\.com|bilibili\.com|douyu\.com|douyin\.com|cctv\.com|twitch\.tv)(?:[/?#][^\s<>"'`，。；！？]*)?"#,
+    options: .caseInsensitive)
+
+  /// 整段是链接时直接用；否则从分享文案里找出支持的直播间链接（规则同桌面 source-library.ts）。
   static func parse(_ input: String) throws -> Source {
-    var value = input.trimmingCharacters(in: .whitespacesAndNewlines)
-    if value.contains(" "),
-      let range = value.range(
-        of: #"https://[A-Za-z0-9.-]+/[^\s，。！）】]*"#, options: .regularExpression)
-    {
-      value = String(value[range])
+    let cleaned = input.replacingOccurrences(
+      of: "[\u{200B}-\u{200D}\u{2060}\u{FEFF}]", with: "", options: .regularExpression
+    ).trimmingCharacters(in: .whitespacesAndNewlines)
+    var candidates = [cleaned]
+    for match in roomLink.matches(in: cleaned, range: NSRange(cleaned.startIndex..., in: cleaned)) {
+      if let range = Range(match.range, in: cleaned) { candidates.append(String(cleaned[range])) }
     }
+    var failure = Issue("请输入受支持的直播间或 HTTPS 播放直链")
+    for candidate in candidates {
+      do { return try parseLink(candidate) } catch let issue as Issue { failure = issue }
+    }
+    throw failure
+  }
+
+  private static func parseLink(_ input: String) throws -> Source {
+    var value = input
+      .replacingOccurrences(of: #"^[<(\[{（【「『《]+"#, with: "", options: .regularExpression)
+      .replacingOccurrences(of: #"[>)\]}）】」』》,.;!?，。；！？：、]+$"#, with: "", options: .regularExpression)
     if !value.contains("://") { value = "https://" + value }
+    // 直播间链接用 http 分享时按 https 打开；媒体直链仍要求 https。
+    if value.lowercased().hasPrefix("http://"), let url = URL(string: value),
+      !["m3u8", "mp4", "m4v", "mov"].contains(url.pathExtension.lowercased())
+    {
+      value = "https://" + value.dropFirst(7)
+    }
     guard let url = URL(string: value), url.scheme == "https", let host = url.host,
       url.user == nil, url.password == nil
     else { throw Issue("请输入 HTTPS 地址") }
@@ -27,6 +50,13 @@ struct Source: Codable, Identifiable, Equatable {
       return Source(title: host + " · " + url.lastPathComponent, id: value, lines: [url])
     }
     var room = url.pathComponents.dropFirst().first ?? ""
+    // 活动页把直播间号放在 cid 参数里。
+    if host.lowercased() == "bilibili.com" || (host.lowercased().hasSuffix(".bilibili.com") && !host.lowercased().hasSuffix("live.bilibili.com")),
+      let cid = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "cid" })?.value,
+      !cid.isEmpty, cid.allSatisfy(\.isNumber)
+    {
+      return Source(title: "哔哩哔哩 · " + cid, id: "https://live.bilibili.com/" + cid)
+    }
     if ["douyu.com", "www.douyu.com", "m.douyu.com"].contains(host),
       let rid = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: {
         $0.name == "rid"

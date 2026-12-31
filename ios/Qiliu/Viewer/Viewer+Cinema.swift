@@ -102,6 +102,11 @@ extension Viewer {
         .allowsHitTesting(hudVisible && !listOpen && !settingsOpen)
       }
 
+      if danmakuOpen && !listOpen && !settingsOpen && model.current != nil {
+        DanmakuWindow(feed: danmaku, area: geo.size, onClose: { toggleDanmaku() })
+          .transition(.opacity)
+      }
+
       // Backdrop for right-side drawer
       if listOpen {
         Color.black.opacity(0.36).ignoresSafeArea()

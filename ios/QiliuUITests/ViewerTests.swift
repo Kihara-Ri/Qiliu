@@ -265,4 +265,90 @@ final class ViewerTests: XCTestCase {
     Thread.sleep(forTimeInterval: 2)
     shot("region-JP")
   }
+
+  @MainActor func testDanmakuRecordAndUndoRemovedFavorite() {
+    let app = XCUIApplication()
+    app.launchArguments = ["-uiTest", "-pickerFixture", "-danmakuFixture"]
+    let device = XCUIDevice.shared
+    device.orientation = .portrait
+    defer { device.orientation = .portrait }
+    app.launch()
+    func shot(_ name: String) {
+      let attachment = XCTAttachment(screenshot: app.screenshot())
+      attachment.name = name
+      attachment.lifetime = .keepAlways
+      add(attachment)
+    }
+    let button = app.buttons["danmaku"]
+    // 淡出的控制条在无障碍树里仍然存在，这里先等它淡出，再点画面唤回。
+    func wake(_ x: Double, _ y: Double) {
+      Thread.sleep(forTimeInterval: 4)
+      app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap()
+    }
+    func openRecord() {
+      XCTAssertTrue(button.waitForExistence(timeout: 12))
+      wake(0.5, 0.19)
+      button.tap()
+    }
+    let close = app.buttons["收起弹幕记录"]
+
+    openRecord()
+    XCTAssertTrue(close.waitForExistence(timeout: 3))
+    Thread.sleep(forTimeInterval: 1.5)
+    shot("danmaku-portrait")
+    close.tap()
+    XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+
+    device.orientation = .landscapeLeft
+    Thread.sleep(forTimeInterval: 1.5)
+    XCTAssertTrue(button.waitForExistence(timeout: 5))
+    wake(0.3, 0.5)
+    button.tap()
+    XCTAssertTrue(close.waitForExistence(timeout: 3))
+    Thread.sleep(forTimeInterval: 1.5)
+    // app.screenshot() 在横屏下会裁掉一部分，这里拍整个屏幕。
+    let landscape = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+    landscape.name = "danmaku-landscape"
+    landscape.lifetime = .keepAlways
+    add(landscape)
+    close.tap()
+
+    device.orientation = .portrait
+    let all = app.buttons["allFavorites"]
+    XCTAssertTrue(all.waitForExistence(timeout: 5))
+    all.tap()
+    let remove = app.buttons.matching(identifier: "取消收藏")
+    XCTAssertTrue(remove.firstMatch.waitForExistence(timeout: 4))
+    let count = remove.count
+    // 画面上淡出的收藏按钮同名，只点列表里的那一个。
+    let listTop = app.buttons["favoritesBack"].frame.maxY
+    let row = remove.allElementsBoundByIndex.first { $0.frame.minY > listTop }
+    XCTAssertNotNil(row)
+    row?.tap()
+    let undo = app.buttons["undoFavorite"]
+    XCTAssertTrue(undo.waitForExistence(timeout: 3))
+    Thread.sleep(forTimeInterval: 0.5)
+    shot("undo-favorite")
+    undo.tap()
+    XCTAssertTrue(undo.waitForNonExistence(timeout: 3))
+    XCTAssertEqual(remove.count, count)
+    app.buttons["favoritesBack"].tap()
+
+    // 设置里关掉后控制条不再有按钮。
+    let gear = app.buttons["gear"]
+    func setEnabled() {
+      gear.tap()
+      let toggle = app.switches["弹幕记录"]
+      XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+      shot("danmaku-setting")
+      toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+      app.buttons["关闭设置"].tap()
+      XCTAssertTrue(toggle.waitForNonExistence(timeout: 3))
+    }
+    wake(0.5, 0.19)
+    setEnabled()
+    XCTAssertTrue(button.waitForNonExistence(timeout: 3))
+    setEnabled()
+    XCTAssertTrue(button.waitForExistence(timeout: 3))
+  }
 }
