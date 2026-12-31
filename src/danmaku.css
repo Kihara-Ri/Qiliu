@@ -1,38 +1,32 @@
-/* What viewers said in the last few minutes, over the right side of the picture. */
+/* What viewers said in the last few minutes, in a window that floats over the picture. */
 .bi-chat-left-text::before { content: "\f252" }
 .bi-arrow-down::before { content: "\f128" }
+.bi-sliders::before { content: "\f56b" }
 #danmaku-toggle[aria-expanded="true"] { color: var(--accent) }
 
+/* A window over the picture; danmaku-window.ts sets where it is, how large and how solid. */
 .danmaku-panel {
-  --panel-top: calc(max(16px, env(safe-area-inset-top)) + 60px);
-  --panel-bottom: 92px;
   position: absolute;
   z-index: 5;
-  top: var(--panel-top);
-  right: 16px;
-  bottom: var(--panel-bottom);
   display: flex;
   flex-direction: column;
-  width: min(320px, calc(100% - 32px));
-  height: fit-content;
-  max-height: min(560px, 100% - var(--panel-top) - var(--panel-bottom));
-  margin-block: auto 0;
+  box-sizing: border-box;
   overflow: clip;
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 14px;
-  background: rgb(18 19 21 / 88%);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 42%);
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 16px;
+  background: rgb(16 17 19 / var(--danmaku-alpha, 60%));
+  box-shadow: 0 12px 32px rgb(0 0 0 / 34%);
   color: var(--ink);
-  font-size: 14px;
+  font-size: var(--danmaku-size, 16px);
+  text-shadow: 0 1px 2px rgb(0 0 0 / 85%);
   opacity: 0;
   visibility: hidden;
-  transform: translateX(24px);
+  transform: translateY(8px);
   transition: opacity 200ms ease, transform 320ms var(--ease-out), visibility 0s 320ms;
   -webkit-app-region: no-drag;
 }
-html[data-platform="windows"] .danmaku-panel { --panel-top: 112px }
-@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
-  .danmaku-panel { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px) }
+@supports ((backdrop-filter: blur(10px)) or (-webkit-backdrop-filter: blur(10px))) {
+  .danmaku-panel { -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px) }
 }
 .danmaku-panel.is-open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s }
 .danmaku-panel [hidden] { display: none }
@@ -40,37 +34,54 @@ html[data-platform="windows"] .danmaku-panel { --panel-top: 112px }
 .danmaku-panel button { border: 0; background: none; color: inherit; cursor: pointer }
 .danmaku-panel :is(button, .danmaku-list):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
 
-.danmaku-head { display: flex; flex: none; align-items: center; padding: 4px 4px 4px 16px }
-.danmaku-head h2 { flex: 1; margin: 0; font-size: 14px; font-weight: 600 }
+.danmaku-head { display: flex; flex: none; align-items: center; padding: 2px 4px 2px 14px; cursor: move; touch-action: none; -webkit-user-select: none; user-select: none }
+.danmaku-head h2 { flex: 1; margin: 0; font-size: 13px; font-weight: 600 }
+.danmaku-head h2:focus-visible { outline: 2px solid var(--accent) }
 .danmaku-head h2 span { margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400 }
-.danmaku-head button { display: grid; width: 40px; height: 40px; padding: 0; place-items: center; border-radius: 10px; color: var(--muted) }
-.danmaku-head button:hover { background: var(--fill-strong); color: var(--ink) }
+.danmaku-head button { display: grid; width: 34px; height: 34px; padding: 0; place-items: center; border-radius: 10px; color: var(--muted) }
+.danmaku-head button:is(:hover, [aria-expanded="true"]) { background: var(--fill-strong); color: var(--ink) }
+.danmaku-settings { display: grid; flex: none; gap: 4px; padding: 2px 14px 8px; font-size: 12px }
+.danmaku-settings label { display: flex; align-items: center; gap: 10px }
+.danmaku-settings input { flex: 1; min-width: 0; accent-color: var(--accent) }
 
 .danmaku-list {
+  display: flex;
   flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
   min-height: 0;
-  padding: 0 16px 14px;
+  padding: 0 10px 12px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 22%) transparent;
+  -webkit-mask-image: linear-gradient(transparent, #000 20px);
+  mask-image: linear-gradient(transparent, #000 20px);
   -webkit-user-select: text;
   user-select: text;
 }
-.danmaku-time { margin: 14px 0 4px; color: var(--muted); font-size: 12px }
-.danmaku-time:first-child { margin-top: 4px }
-.danmaku-line { display: flex; align-items: baseline; gap: 10px; margin: 0; padding: 4px 0; line-height: 1.5 }
-.danmaku-line span { min-width: 0; overflow-wrap: anywhere }
-.danmaku-line b { flex: none; margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums }
-.danmaku-empty { margin: 0; padding: 20px 8px 24px; color: var(--muted); line-height: 1.65; text-align: center; text-wrap: balance }
+.danmaku-list > * { flex: none; max-width: 100% }
+/* New lines arrive at the bottom, also while there are only a few. */
+.danmaku-list > :first-child { margin-top: auto }
+.danmaku-time { align-self: center; margin: 0; padding: 10px 0 2px; color: var(--muted); font-size: 11px }
+
+/* Each line is its own bubble, so no rules are needed to tell them apart. */
+.danmaku-line { display: flex; align-items: center; gap: 6px; margin: 0; padding: 3px 0; line-height: 1.45 }
+.danmaku-line span { min-width: 0; padding: 4px 11px; border-radius: 13px; background: rgb(255 255 255 / 10%); overflow-wrap: anywhere }
+.danmaku-line b { flex: none; color: var(--accent); font-size: .8em; font-weight: 700; font-variant-numeric: tabular-nums }
+.danmaku-emote { height: 1.35em; margin: 0 1px; vertical-align: -.3em }
+/* A short reaction reads as an exclamation; what many are saying is the one thing in the accent. */
+.danmaku-line[data-tone="shout"] span { font-size: 1.2em; font-weight: 700 }
+.danmaku-line[data-tone="hot"] span { background: var(--accent); color: var(--on-accent); font-size: 1.15em; font-weight: 700; text-shadow: none }
+.danmaku-line[data-tone="hot"] b { font-size: 1em }
+.danmaku-empty { align-self: stretch; margin: 0; padding: 20px 8px; color: var(--muted); font-size: 14px; line-height: 1.65; text-align: center; text-wrap: balance }
 .danmaku-panel .danmaku-latest {
   position: absolute; right: 0; bottom: 12px; left: 0; width: fit-content; min-height: 36px; margin: auto; padding: 0 14px;
-  border-radius: 10px; background: var(--ink); color: #17181a; font-size: 13px;
+  border-radius: 10px; background: var(--ink); color: #17181a; font-size: 13px; text-shadow: none;
 }
+.danmaku-panel .danmaku-grip { position: absolute; right: 0; bottom: 0; width: 22px; height: 22px; padding: 0; cursor: nwse-resize; touch-action: none }
+.danmaku-grip::after { content: ""; position: absolute; right: 5px; bottom: 5px; width: 8px; height: 8px; border: solid var(--muted); border-width: 0 2px 2px 0; border-radius: 0 0 4px 0 }
 
-@media (max-height: 540px) {
-  .danmaku-panel { --panel-top: 68px; --panel-bottom: 76px }
-}
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .danmaku-panel { background: var(--panel); -webkit-backdrop-filter: none; backdrop-filter: none }
 }

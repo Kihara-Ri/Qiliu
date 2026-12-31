@@ -239,7 +239,10 @@ async function checkDanmaku(page, { has, settle, shot, touch, height }) {
 
   await page.click("#live-video", { position: { x: 40, y: height / 2 } });
   await settle();
-  assert.equal(await shown(), false, "clicking the picture puts danmaku away");
+  assert.equal(await shown(), true, "the floating window stays while the picture is used");
+  await page.click("#danmaku-close");
+  await settle();
+  assert.equal(await shown(), false);
   if (!touch) {
     await page.keyboard.press("c");
     await settle();

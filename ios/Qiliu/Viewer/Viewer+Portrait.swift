@@ -29,7 +29,7 @@ extension Viewer {
 
         VStack(spacing: 0) {
           PickerGrabber(collapse: $collapse, travel: travel)
-          channelBrowser(mounted: !settingsOpen, unified: true)
+          channelBrowser(mounted: !settingsOpen && !danmakuOpen, unified: true)
             // 在列表上向上划也展开；列表照常滚动。
             .simultaneousGesture(
               DragGesture(minimumDistance: 24).onEnded { value in
@@ -40,6 +40,14 @@ extension Viewer {
               })
         }
         .modifier(PortraitPickerStyle(palette: palette))
+        // 竖屏画面小，弹幕放在画面下方盖住选台页，画面和控制条都不受遮挡。
+        .overlay {
+          if danmakuOpen {
+            DanmakuPanel(feed: danmaku, onClose: { toggleDanmaku() })
+              .background(palette.ground)
+              .transition(.move(edge: .bottom).combined(with: .opacity))
+          }
+        }
       } else {
         HStack {
           Text("想看什么？")

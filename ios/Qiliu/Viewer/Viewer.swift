@@ -13,6 +13,9 @@ struct Viewer: View {
   @State var settingsOpen = false
   @State var settingsTab: SettingsTab = .general
   @State var statsOpen = false
+  @State var danmakuOpen = false
+  @StateObject var danmaku = DanmakuFeed()
+  @AppStorage("danmaku") var danmakuEnabled = true
   @State var fillScreen = false
   @State var scaleToast = ""
   @State var scaleToastSeq = 0
@@ -49,7 +52,10 @@ struct Viewer: View {
     editing = false
     withAnimation(reduced ? nil : .smooth(duration: 0.34)) {
       listOpen = visible
-      if visible { settingsOpen = false }
+      if visible {
+        settingsOpen = false
+        danmakuOpen = false
+      }
     }
   }
 
@@ -63,6 +69,35 @@ struct Viewer: View {
 
   func restorePlayer() {
     withAnimation(CollapseDrag.animation(reduced: reduced)) { collapse.set(collapsed: false) }
+  }
+
+  /// 可以收弹幕的直播间：开关打开、平台支持、直播没有失败。
+  private var danmakuSource: Source? {
+    guard danmakuEnabled, !model.failed, let current = model.current, DanmakuRoom.kind(of: current) != nil
+    else { return nil }
+    return current
+  }
+
+  /// 起播成功后开始收；重连期间继续收，换直播间或失败时丢掉记录。
+  func syncDanmaku() {
+    let source = danmakuSource
+    if source == nil || model.message.isEmpty {
+      danmaku.watch(source)
+    } else if source?.id != danmaku.room {
+      danmaku.watch(nil)
+    }
+    if danmaku.room == nil { danmakuOpen = false }
+  }
+
+  func toggleDanmaku() {
+    guard danmaku.room != nil else { return }
+    wakeHud()
+    let open = !danmakuOpen
+    if open {
+      revealList(false)
+      restorePlayer()
+    }
+    withAnimation(reduced ? nil : .smooth(duration: 0.28)) { danmakuOpen = open }
   }
 
   func wakeHud() {
@@ -173,8 +208,16 @@ struct Viewer: View {
               if !phonePortrait { revealList(true) }
               editing = true
             }.keyboardShortcut("l", modifiers: .command)
+            Button("弹幕记录") { toggleDanmaku() }
+              .keyboardShortcut("c", modifiers: [])
             Button("收起") {
-              if settingsOpen { revealSettings(false) } else if listOpen { revealList(false) }
+              if settingsOpen {
+                revealSettings(false)
+              } else if danmakuOpen {
+                toggleDanmaku()
+              } else if listOpen {
+                revealList(false)
+              }
             }.keyboardShortcut(.escape, modifiers: [])
             Button("调高") { model.volume = min(1, model.volume + 0.05) }
               .keyboardShortcut(.upArrow, modifiers: [])
@@ -183,6 +226,12 @@ struct Viewer: View {
           }.frame(width: 0, height: 0).clipped().opacity(0).accessibilityHidden(true)
         }
       }
+      .overlay(alignment: .bottom) { RemovedFavoriteToast() }
+      .onChange(of: model.current?.id) { _, _ in syncDanmaku() }
+      .onChange(of: model.message) { _, _ in syncDanmaku() }
+      .onChange(of: model.failed) { _, _ in syncDanmaku() }
+      .onChange(of: danmakuEnabled) { _, _ in syncDanmaku() }
+      .onAppear { syncDanmaku() }
       .onHover { if $0 { wakeHud() } }
       .task(id: activity) {
         idle = false
@@ -329,6 +378,8 @@ struct Viewer: View {
         model.muted.toggle()
       },
       toggleStats: { toggleStats() },
+      toggleDanmaku: danmaku.room == nil ? nil : { toggleDanmaku() },
+      danmakuOpen: danmakuOpen,
       reconnect: {
         wakeHud()
         if let current = model.current { model.play(current) }

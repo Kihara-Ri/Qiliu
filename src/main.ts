@@ -63,7 +63,7 @@ const supervisor = new PlaybackSupervisor(video, state => {
   sources.updateMetadata(stats);
 });
 
-const danmaku = setupDanmaku(app, video, { closeList: () => panel.setSettingsOpen(false) });
+const danmaku = setupDanmaku(app, { closeList: () => panel.setSettingsOpen(false) });
 const volume = setupVolume(app, video, supervisor, () => controls.wake());
 // "playing" can arrive before the first frame has a size.
 video.addEventListener("resize", () => sources.notePicture(video));

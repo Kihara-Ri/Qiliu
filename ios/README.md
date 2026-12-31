@@ -8,9 +8,12 @@
 - 竖屏选台页是一页：上面一排收藏主播的头像（强调色圈正在看，绿圈开播，未开播压暗），下面是 4 列台标宫格（绿点表示本机曾检测到画面，不代表现在可用）和常用地区标签。长按头像或台标可收藏、开关开播提醒；「全部」打开分组列表。横屏与 iPad 抽屉仍是「收藏 / 电视」两页列表。
 - 上拉拖条（或在列表上向上划）把画面缩成顶部迷你播放条；下拖拖条或迷你条、点迷你条恢复。
 - 主播搜索优先显示昵称精确、前缀及包含匹配，然后才排列模糊匹配；相同匹配程度及开播状态下交错展示不同平台的结果。可筛选 Bilibili、虎牙或斗鱼，查询失败的平台会显示重试入口。
+- 弹幕记录：看虎牙、Bilibili、斗鱼、Twitch 直播时，控制条上的弹幕按钮（或键盘 `C`）打开最近 3 分钟整理过的发言，整理规则同桌面 `src-tauri` 的实现。竖屏盖住画面下方的选台页；横屏与 iPad 是浮窗，拖标题移动、拖右下角缩放。播放成功后就在后台接收，只存内存，换台即丢弃；设置里可关闭。抖音没有。
+- 取消收藏后底部出现「撤销」提示，5 秒后消失（打开旁白时保留）。
+- 粘贴整段分享文案即可识别其中的直播间链接。
 - 右上角齿轮打开观看面板。在播放页粘贴直播间或 HTTPS 的 M3U8、MP4、M4V、MOV 地址。星标只收藏，播放成功后记住来源。可复制当前直播间地址、换线、选择平台画质、重连、查看播放详情。系统播放器提供画中画。
 - 收藏页按需查询可见直播间的名称、头像和开播状态，每 90 秒更新。 每个主播旁的铃铛是独立开播订阅，不受书签收藏影响，默认没有订阅任何主播；在设置「主播通知」中集中关闭或管理。电视页提供央视 1、13 和 iptv-org 公开目录，可按国家或地区、语言、分类及关键词筛选。目录只列出未关闭、未标记成人内容且有 HTTPS M3U8 的频道。
-- 设置页管理 B 站扫码登录、是否恢复上次播放、暖色与冰蓝配色、面板不透明度、控件可见度和位置。选择调整位置后拖动音量或齿轮，点击完成。外接键盘支持 I、Esc、⌘L、M、空格、上下方向键。
+- 设置页管理 B 站扫码登录、是否恢复上次播放、暖色与冰蓝配色、面板不透明度、控件可见度和位置。选择调整位置后拖动音量或齿轮，点击完成。外接键盘支持 I、C、Esc、⌘L、M、空格、上下方向键。
 - 登录采用官方二维码生成、轮询和账号验证，成功后将会话存入此设备钥匙串。退出仅删除本机保存的登录。输入的媒体直链会原样保存在本机偏好中，避免使用带私密凭据的链接。平台临时直播间地址每次重新获取。
 - 更新需重新安装签名构建。桌面运行时代码热补丁和安装器未移植。没有跨端同步。
 
@@ -38,6 +41,12 @@ Qiliu/
     Viewer.swift              根视图：状态、键盘快捷键、空闲淡出、前后台、共用动作
     Viewer+Portrait.swift     竖屏 iPhone：16:9 画面（信息叠在画面上）+ 可上拉展开的选台页
     Viewer+Cinema.swift       横屏与 iPad：铺满画面 + 浮动标题/控制条 + 右侧抽屉
+  Danmaku/
+    DanmakuDigest.swift       合并、限量、屏蔽规则（纯计算）
+    DanmakuProtocols.swift    四个平台的收发包格式
+    DanmakuConnection.swift   连接、心跳、重连（Network 框架；虎牙不接受 URLSession 协商的压缩）
+    DanmakuFeed.swift         界面读取的记录；启动参数 `-danmakuFixture` 填离线演示数据
+    DanmakuBox.swift          浮窗位置与尺寸（纯计算）
   Model/
     LiveWatchState.swift       开播状态机、平台明确状态解析
     AnchorSearchRanking.swift  主播昵称相关度与跨平台排序
@@ -48,6 +57,7 @@ Qiliu/
     ChannelFilters.swift      电视目录筛选条件
     UsageNote.swift / AppInfo.swift
   Components/
+    Danmaku/   DanmakuPanel、DanmakuList、DanmakuEmotes、DanmakuWindow
     Playback/  控制条（PortraitControlBar、CinemaControlBar）及其按钮、画质/线路菜单、「⋯」菜单、
                NowPlayingHeader、MiniPlayerBar、PlaybackNotice、StatsCard、SlimVolumeSlider、OrbitalRing
     Browse/    ChannelBrowser、LobbyView、SearchField、SourceRow、SourceAvatar、FavoriteList、
@@ -76,6 +86,17 @@ Shared/
   swiftc ios/Qiliu/Model/PlayerCollapse.swift ios/Tests/PlayerCollapseTests.swift -o /tmp/qiliu-collapse && /tmp/qiliu-collapse
   ```
   `ViewerTests.testPortraitPickerExpandsRestoresAndListsFavorites` 覆盖展开、恢复、全部收藏和地区页，并保存各状态截图。
+
+### 弹幕测试
+
+整理规则、各平台包格式、链接识别与浮窗几何的无网络测试；运行时在后面加直播间链接，会另外实连一次：
+```sh
+swiftc ios/Qiliu/{Sources,Resolver}.swift \
+  ios/Qiliu/Model/{Source+Display,ChannelLogos,LiveWatchState,AnchorSearchRanking,TVDirectoryNavigation,TVCustomSources,TVPublicSources,PlaybackDiagnosis,TVAvailability}.swift \
+  ios/Qiliu/Danmaku/{DanmakuDigest,DanmakuProtocols,DanmakuConnection,DanmakuBox}.swift \
+  ios/Tests/{TVDirectoryTestSupport,DanmakuTests}.swift -o /tmp/qiliu-danmaku && /tmp/qiliu-danmaku
+```
+`ViewerTests.testDanmakuRecordAndUndoRemovedFavorite` 覆盖横竖屏面板、撤销取消收藏和设置开关。
 
 ## 配色
 

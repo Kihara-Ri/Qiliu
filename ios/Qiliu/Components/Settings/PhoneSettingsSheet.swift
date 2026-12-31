@@ -4,6 +4,7 @@ import SwiftUI
 struct PhoneSettingsSheet: View {
   @EnvironmentObject var model: Playback
   @AppStorage("ice") var ice = false
+  @AppStorage("danmaku") var danmaku = true
   @Binding var account: String
   @Binding var avatar: URL?
   @Binding var showLogin: Bool
@@ -24,6 +25,12 @@ struct PhoneSettingsSheet: View {
 
         Section("播放") {
           Toggle("启动时继续播放", isOn: $model.resume)
+        }
+
+        Section {
+          Toggle("弹幕记录", isOn: $danmaku)
+        } footer: {
+          Text("看虎牙、Bilibili、斗鱼、Twitch 直播时在后台接收弹幕，点控制条的按钮才显示。只在内存里保留 3 分钟；关闭后不再接收。")
         }
 
         Section("主播通知") {

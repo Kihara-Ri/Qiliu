@@ -27,6 +27,12 @@ struct CinemaControlBar: View {
           .frame(width: 86, height: 44)
           .padding(.trailing, 4)
       }
+      if let toggleDanmaku = actions.toggleDanmaku {
+        ControlIconButton(
+          systemName: actions.danmakuOpen ? "text.bubble.fill" : "text.bubble", label: "弹幕记录",
+          highlighted: actions.danmakuOpen, action: toggleDanmaku)
+          .accessibilityIdentifier("danmaku")
+      }
       if !model.options.isEmpty {
         QualityMenu(current: current)
       }

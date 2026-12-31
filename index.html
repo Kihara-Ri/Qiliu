@@ -152,11 +152,17 @@
 
       <aside class="danmaku-panel" id="danmaku-panel" aria-labelledby="danmaku-title" inert>
         <div class="danmaku-head">
-          <h2 id="danmaku-title">弹幕<span>最近 3 分钟</span></h2>
+          <h2 id="danmaku-title" tabindex="0" title="拖动移动，方向键也可以">弹幕<span>最近 3 分钟</span></h2>
+          <button id="danmaku-tune" type="button" aria-controls="danmaku-settings" aria-expanded="false" aria-label="调整透明度和字号" title="透明度和字号"><i class="bi bi-sliders" aria-hidden="true"></i></button>
           <button id="danmaku-close" type="button" aria-label="收起弹幕记录" title="收起 (C)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        </div>
+        <div class="danmaku-settings" id="danmaku-settings" hidden>
+          <label>底色<input type="range" id="danmaku-alpha" min="20" max="95" step="5" /></label>
+          <label>字号<input type="range" id="danmaku-size" min="13" max="22" step="1" /></label>
         </div>
         <div class="danmaku-list" id="danmaku-list" tabindex="0" role="region" aria-label="弹幕列表"></div>
         <button class="danmaku-latest" id="danmaku-latest" type="button" hidden>有新弹幕 <i class="bi bi-arrow-down" aria-hidden="true"></i></button>
+        <button class="danmaku-grip" id="danmaku-grip" type="button" aria-label="调整弹幕窗口大小" title="拖动调整大小，方向键也可以"></button>
       </aside>
 
       <div class="mini-bar" id="mini-bar" inert>

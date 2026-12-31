@@ -3,5 +3,8 @@ struct PlaybackActions {
   let togglePlay: () -> Void
   let toggleMute: () -> Void
   let toggleStats: () -> Void
+  /// nil 表示当前直播没有弹幕可看。
+  let toggleDanmaku: (() -> Void)?
+  let danmakuOpen: Bool
   let reconnect: () -> Void
 }

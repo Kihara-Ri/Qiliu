@@ -37,6 +37,8 @@ struct Plan {
   var selected = ""
   var live: Bool? = true
   var replay = false
+  /// 这一场直播的标题；`Source.title` 仍是主播名。
+  var headline = ""
 }
 
 enum Resolver {
@@ -133,6 +135,7 @@ enum Resolver {
       return Plan(source: saved, lines: [], live: LiveObservation.huya(info.str("liveStatus")).bool,
         replay: info.str("liveStatus").uppercased() == "REPLAY")
     }
+    let headline = live.str("introduction")
     var urls = [URL]()
     let opts =
       [Quality("0", "原画")]
@@ -160,11 +163,11 @@ enum Resolver {
       if line.str("cdnType").hasPrefix("HS") { urls.insert(url, at: 0) } else { urls.append(url) }
     }
     if urls.isEmpty, let url = https(live.str("hlsUrl")) ?? https(live.str("hls")) {
-      return Plan(source: saved, lines: [url], replay: true)
+      return Plan(source: saved, lines: [url], replay: true, headline: headline)
     }
     return Plan(
       source: saved, lines: urls, options: opts, selected: selected,
-      live: urls.isEmpty ? (info.str("liveStatus") == "OFF" ? false : nil) : true)
+      live: urls.isEmpty ? (info.str("liveStatus") == "OFF" ? false : nil) : true, headline: headline)
   }
 
   static func bili(_ s: Source, _ id: String, _ q: String, _ metadata: Bool) async throws -> Plan {
@@ -172,6 +175,9 @@ enum Resolver {
     let endpoint = metadata
       ? "https://api.live.bilibili.com/room/v1/Room/get_info?room_id=\(id)"
       : "https://api.live.bilibili.com/xlive/web-room/v2/index/getRoomPlayInfo?room_id=\(id)&protocol=0,1&format=0,1,2&codec=0&qn=\(Int(q) ?? 10000)&platform=web&ptype=8&dolby=5&panorama=1&mask=0&no_playurl=0"
+    // 播放信息接口不带标题，另查一次；查不到不影响播放。
+    async let room: Object? = metadata
+      ? nil : try? await json("https://api.live.bilibili.com/room/v1/Room/get_info?room_id=\(id)", headers: headers)
     let response = try await json(endpoint, headers: headers)
     if metadata && response.str("code") != "0" { throw Issue("哔哩哔哩房间资料暂不可用") }
     let info = response.obj("data")
@@ -217,7 +223,8 @@ enum Resolver {
     }
     return Plan(
       source: saved, lines: urls, options: opts, selected: actual,
-      live: info["live_status"] == nil ? nil : info.str("live_status") == "1")
+      live: info["live_status"] == nil ? nil : info.str("live_status") == "1",
+      headline: await room?.obj("data").str("title") ?? "")
   }
 
   static func variants(_ base: Plan, _ data: Data, _ master: URL, _ q: String) -> Plan {
@@ -253,20 +260,24 @@ enum Resolver {
 }
 
 extension Resolver {
+  /// 链接里可能是别名，播放和弹幕接口只认数字房间号。
+  static func douyuRoomID(_ slug: String) async throws -> String {
+    if slug.allSatisfy(\.isNumber) { return slug }
+    let html = String(decoding: try await request("https://m.douyu.com/" + slug).0, as: UTF8.self)
+    guard let mark = html.range(of: "<script id=\"vike_pageContext\" type=\"application/json\">"),
+      let end = html[mark.upperBound...].range(of: "</script>"),
+      let context = try JSONSerialization.jsonObject(
+        with: Data(html[mark.upperBound..<end.lowerBound].utf8)) as? Object
+    else { throw Issue("请使用斗鱼数字房间号") }
+    let id = context.obj("pageProps").obj("room").obj("roomInfo").obj("roomInfo").str("rid")
+    guard !id.isEmpty, id.allSatisfy(\.isNumber) else { throw Issue("斗鱼别名无效") }
+    return id
+  }
+
   static func douyu(_ source: Source, _ slug: String, _ q: String, _ metadata: Bool) async throws
     -> Plan
   {
-    var id = slug
-    if !slug.allSatisfy(\.isNumber) {
-      let html = String(decoding: try await request("https://m.douyu.com/" + slug).0, as: UTF8.self)
-      guard let mark = html.range(of: "<script id=\"vike_pageContext\" type=\"application/json\">"),
-        let end = html[mark.upperBound...].range(of: "</script>"),
-        let context = try JSONSerialization.jsonObject(
-          with: Data(html[mark.upperBound..<end.lowerBound].utf8)) as? Object
-      else { throw Issue("请使用斗鱼数字房间号") }
-      id = context.obj("pageProps").obj("room").obj("roomInfo").obj("roomInfo").str("rid")
-      guard !id.isEmpty, id.allSatisfy(\.isNumber) else { throw Issue("斗鱼别名无效") }
-    }
+    let id = try await douyuRoomID(slug)
     let room = try await json("https://www.douyu.com/betard/" + id).obj("room")
     let saved = named(source, room.str("nickname"), "斗鱼", room.str("avatar_mid"))
     let live = room.str("show_status") == "1" && room.str("videoLoop") != "1"
@@ -293,7 +304,7 @@ extension Resolver {
     guard let url = https(play.str("rtmp_url") + "/" + play.str("rtmp_live")),
       url.pathExtension == "m3u8"
     else { throw Issue("斗鱼预览暂不可用（\(response.str("error"))）") }
-    let plan = Plan(source: saved, lines: [url])
+    let plan = Plan(source: saved, lines: [url], headline: room.str("room_name"))
     if let data = try? await request(url.absoluteString).0 { return variants(plan, data, url, q) }
     return plan
   }
@@ -360,6 +371,7 @@ extension Resolver {
     let core =
       (try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? Object)?.obj("data") ?? [:]
     var result = Plan(source: saved, lines: [], live: LiveObservation.douyin(room.str("status")).bool)
+    result.headline = room.str("title")
     for (key, code, label) in [
       ("ORIGIN", "origin", "原画"), ("FULL_HD1", "uhd", "蓝光"), ("HD1", "hd", "超清"),
       ("SD1", "sd", "高清"), ("SD2", "ld", "标清"),
@@ -426,7 +438,11 @@ extension Resolver {
       url.absoluteString,
       headers: ["Referer": "https://player.twitch.tv/", "Origin": "https://player.twitch.tv"]
     ).0
-    let plan = variants(Plan(source: saved, lines: [url]), data, url, q.isEmpty ? "v0" : q)
+    let meta = try? await gql(
+      "StreamMetadata", "b57f9b910f8cd1a4659d894fe7550ccc81ec9052c01e438b290fd66a040b9b93",
+      ["channelLogin": login, "includeIsDJ": true])
+    let headline = meta?.obj("user").obj("lastBroadcast").str("title") ?? ""
+    let plan = variants(Plan(source: saved, lines: [url], headline: headline), data, url, q.isEmpty ? "v0" : q)
     if plan.options.isEmpty { throw Issue("Twitch 没有可播放的视频线路") }
     return plan
   }

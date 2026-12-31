@@ -1,5 +1,6 @@
 //! 播放期间在后台收弹幕。界面只在面板打开时来读，平时不产生前后端通信。
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,8 @@ pub enum FeedStatus {
 pub struct DanmakuView {
     status: FeedStatus,
     lines: Vec<LineView>,
+    /// 表情代码到图片地址。
+    emotes: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -84,20 +87,23 @@ impl DanmakuFeed {
         };
         let now = Instant::now();
         let mut record = lock(&running.record);
-        DanmakuView {
-            status: record.status,
-            lines: record
-                .digest
-                .lines(now)
-                .into_iter()
-                .map(|line| LineView {
-                    id: line.id,
-                    text: line.text.clone(),
-                    count: line.count,
-                    age_seconds: now.duration_since(line.first_seen).as_secs(),
-                })
-                .collect(),
-        }
+        let status = record.status;
+        let lines: Vec<_> = record
+            .digest
+            .lines(now)
+            .into_iter()
+            .map(|line| LineView {
+                id: line.id,
+                text: line.text.clone(),
+                count: line.count,
+                age_seconds: now.duration_since(line.first_seen).as_secs(),
+            })
+            .collect();
+        let emotes = lines
+            .iter()
+            .flat_map(|line| record.digest.emotes_in(&line.text).map(|(code, url)| (code.clone(), url.clone())).collect::<Vec<_>>())
+            .collect();
+        DanmakuView { status, lines, emotes }
     }
 }
 
@@ -213,11 +219,13 @@ mod tests {
         let view = DanmakuView {
             status: FeedStatus::Connected,
             lines: vec![LineView { id: 3, text: "加油".into(), count: 2, age_seconds: 61 }],
+            emotes: BTreeMap::new(),
         };
         assert_eq!(
             serde_json::to_value(view).unwrap(),
             serde_json::json!({
                 "status": "connected",
+                "emotes": {},
                 "lines": [{"id": 3, "text": "加油", "count": 2, "ageSeconds": 61}],
             })
         );
